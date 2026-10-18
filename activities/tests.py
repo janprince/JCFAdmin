@@ -62,28 +62,30 @@ class ActivitiesApiTests(APITestCase):
         titles = [i['title'] for i in res.data['results']]
         self.assertEqual(titles, ['Community Circle Live'])
 
-    def test_a_guest_is_not_shown_gated_items_at_all(self):
-        """With one gated tier, a guest is not told it exists.
+    def test_each_tier_is_shown_only_what_it_may_open(self):
+        """Nobody is advertised a tier above their own.
 
-        The old feed showed a guest the tier above them locked, as a
-        reason to sign in. That teaser went with the member tier: there
-        is now one gated tier, and advertising it would expose sittings
-        that were students-only.
+        A guest sees public sittings only; a member sees public and
+        members; private stays with students. The feed never lists
+        something the caller would be refused at the door.
         """
-        Activity.objects.create(
-            title='Public Sitting', audience='public',
-            starts_at=timezone.now() + timedelta(days=1))
-        Activity.objects.create(
-            title='Gated Sitting', audience='students',
-            starts_at=timezone.now() + timedelta(days=1))
-        res = self.client.get(FEED)
-        titles = [i['title'] for i in res.data['results']]
-        self.assertEqual(titles, ['Public Sitting'])
+        for title, audience in (('Public Sitting', 'public'),
+                                ('Members Sitting', 'members'),
+                                ('Private Sitting', 'students')):
+            Activity.objects.create(
+                title=title, audience=audience,
+                starts_at=timezone.now() + timedelta(days=1))
 
-        signed_in = self.client.get(FEED, **self._auth())
+        guest = [i['title'] for i in self.client.get(FEED).data['results']]
+        self.assertEqual(guest, ['Public Sitting'])
+
+        member = self.client.get(FEED, **self._auth())
+        titles = [i['title'] for i in member.data['results']]
+        self.assertIn('Members Sitting', titles)
+        self.assertNotIn('Private Sitting', titles)
         access = {i['title']: i['access']['allowed']
-                  for i in signed_in.data['results']}
-        self.assertTrue(access['Gated Sitting'])
+                  for i in member.data['results']}
+        self.assertTrue(access['Members Sitting'])
 
     def test_starting_soon_flag(self):
         Activity.objects.create(

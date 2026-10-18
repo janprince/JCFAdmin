@@ -34,8 +34,10 @@ def send_push(tokens, title, body, data=None) -> int:
 def audience_contacts(audience):
     qs = Contact.objects.filter(is_active=True)
     if audience == Announcement.Audience.STUDENTS:
-        # Approved contacts, by the one approval flag.
-        return qs.filter(is_member=True)
+        # Private: students only.
+        return qs.filter(is_student=True)
+    if audience == Announcement.Audience.MEMBERS:
+        return qs.filter(Q(is_member=True) | Q(is_student=True))
     return qs  # public -> everyone
 
 

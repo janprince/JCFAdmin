@@ -27,7 +27,7 @@ def _can_premium(request) -> bool:
     if token is None:
         return False
     contact = token.contact
-    return tiers.is_approved(contact)
+    return tiers.can_open_private(contact)
 
 
 class PremiumContextMixin:

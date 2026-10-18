@@ -12,10 +12,10 @@ class MemberSerializer(serializers.ModelSerializer):
     class Meta:
         model = Contact
         fields = [
-            # No is_student: the app has one approval flag and must not
-            # be able to branch on a second one.
+            # Both flags: is_member is the account, is_student is what
+            # opens private material. The server still decides access.
             'id', 'full_name', 'email', 'phone', 'gender',
-            'is_member', 'is_active', 'centre',
+            'is_member', 'is_student', 'is_active', 'centre',
         ]
 
     def get_phone(self, obj):

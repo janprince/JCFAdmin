@@ -25,7 +25,7 @@ class Base(TestCase):
 
     def setUp(self):
         self.url = reverse('mobile_api:learning_continue')
-        self.member = make_contact('+233900000001', is_member=True)
+        self.member = make_contact('+233900000001', is_member=True, is_student=True)
         self.now = timezone.now()
 
     def enrol(self, series, **kwargs):

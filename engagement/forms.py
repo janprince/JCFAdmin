@@ -24,7 +24,8 @@ class NotificationComposeForm(forms.Form):
     """Compose an in-app notification for the mobile inbox."""
 
     AUDIENCE_CHOICES = [
-        ('students', 'All signed-in students'),
+        ('members', 'All members & students'),
+        ('students', 'Students only'),
         ('single', 'One person (by email or phone)'),
     ]
 
@@ -64,8 +65,10 @@ class NotificationComposeForm(forms.Form):
         audience = self.cleaned_data['audience']
         if audience == 'single':
             return [self.cleaned_data['contact']]
-        # Every approved contact — see audience_contacts.
-        return list(Contact.objects.filter(is_active=True, is_member=True))
+        qs = Contact.objects.filter(is_active=True)
+        if audience == 'students':
+            return list(qs.filter(is_student=True))
+        return list(qs.filter(Q(is_student=True) | Q(is_member=True)))
 
 
 class DailyInspirationForm(forms.ModelForm):

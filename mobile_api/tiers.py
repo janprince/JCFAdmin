@@ -1,53 +1,69 @@
-"""The app's two tiers: guests, and signed-in students.
+"""Who may open what.
 
-There used to be three — guest, member, student — and the rules for who
-could see and open what were re-derived in six modules, each slightly
-differently. There are two now, and the rules live here.
+Three tiers, and the rules live here because they used to be re-derived
+in six modules, each slightly differently.
 
-`Contact.is_member` is the approval flag, and the only one this app
-reads. It is what the web produces: approving a join-centre request on
-the website sets it, and creating an Enrolment sets it too.
+    guest     not signed in          public content
+    member    is_member              public + members content, and an account
+    student   is_student             all of that, plus private content
 
-`is_student` is NOT read here any more. Nothing ever set it
-automatically — staff ticked it by hand — and the ten contacts carrying
-it were given `is_member` by migration members.0004 before this changed, so no
-one lost access. The column still exists for JCFAdmin's own Students
-page and counts; it simply has no bearing on who may use the app.
+`is_member` means JCF has a record of this person and they may sign in.
+`is_student` means they are also studying, and it is the only thing that
+opens private material. A student is expected to carry both flags — the
+website writes is_member on join-centre approval, enrolling writes it
+too, and members.0004 gave it to every is_student contact — but nothing
+in the database enforces that, so `can_open_private` checks is_student on
+its own rather than assuming the pair.
+
+These flags are entitlement, not authentication. Who may log in at all is
+a separate question that JCFAdmin owns; do not answer it from here.
 """
 
 PUBLIC = 'public'
+MEMBERS = 'members'
 STUDENTS = 'students'
 
+# Widest first, so a list index is also a rank.
+ALL_AUDIENCES = [PUBLIC, MEMBERS, STUDENTS]
 
-def is_approved(contact):
-    """Whether this contact may open gated content."""
-    if contact is None:
-        return False
-    return bool(contact.is_active and contact.is_member)
+
+def is_signed_in(contact):
+    """Whether this contact has an active account.
+
+    The gate for account features — registering, donating, booking,
+    groups, saved progress — rather than for content.
+    """
+    return bool(contact is not None
+                and contact.is_active
+                and (contact.is_member or contact.is_student))
+
+
+def can_open_private(contact):
+    """Whether this contact may open private, students-only material."""
+    return bool(contact is not None
+                and contact.is_active
+                and contact.is_student)
 
 
 def attendable_audiences(contact):
     """What this caller may actually open."""
-    return [PUBLIC, STUDENTS] if is_approved(contact) else [PUBLIC]
+    if can_open_private(contact):
+        return [PUBLIC, MEMBERS, STUDENTS]
+    if is_signed_in(contact):
+        return [PUBLIC, MEMBERS]
+    return [PUBLIC]
 
 
 def visible_audiences(contact):
     """What this caller may see listed.
 
-    The same as what they may open. With three tiers a guest was shown
-    member-tier content locked, as a reason to sign in, while
-    students-only content was hidden outright. Collapsing the two gated
-    tiers into one forced a choice, and this is the strict side of it:
-    a guest is never told that gated content exists.
-
-    So a guest's feed is public content only, and the locked-teaser
-    prompt no longer appears there. `access.allowed` still carries the
-    locked state for everything else — a direct link, a stale cache, or
-    a signed-in contact whose approval has lapsed.
+    The same as what they may open: a guest is not told that gated
+    content exists. `access.allowed` still carries the locked state for a
+    direct link, or for a contact whose approval has lapsed.
     """
     return attendable_audiences(contact)
 
 
 def may_open(audience, contact):
     """Whether this caller may open a thing with this audience."""
-    return audience == PUBLIC or is_approved(contact)
+    return audience in attendable_audiences(contact)

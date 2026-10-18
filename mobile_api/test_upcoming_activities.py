@@ -395,11 +395,22 @@ class UpcomingFeedTests(TestCase):
             title='Students', audience=Activity.Audience.STUDENTS)
         self.assertEqual(self.get().json()['results'], [])
 
-    def test_contact_approved_by_the_member_flag_opens_gated_activity(self):
+    def test_a_member_opens_members_content_but_not_private(self):
         member = make_contact('+233200000001', is_member=True)
         ActivityFactory.create(
-            title='Students', audience=Activity.Audience.STUDENTS)
-        item = self.get(member).json()['results'][0]
+            title='Members', audience=Activity.Audience.MEMBERS)
+        ActivityFactory.create(
+            title='Private', audience=Activity.Audience.STUDENTS)
+        titles = [r['title'] for r in self.get(member).json()['results']]
+        self.assertIn('Members', titles)
+        self.assertNotIn('Private', titles)
+
+    def test_a_student_opens_private(self):
+        student = make_contact(
+            '+233200000005', is_member=True, is_student=True)
+        ActivityFactory.create(
+            title='Private', audience=Activity.Audience.STUDENTS)
+        item = self.get(student).json()['results'][0]
         self.assertTrue(item['access']['allowed'])
 
     def test_student_opens_everything(self):
@@ -601,13 +612,19 @@ class RegistrationEndpointTests(TestCase):
         self.assertEqual(response.json()['external_url'],
                          'https://example.org/signup')
 
-    def test_approved_contact_can_register_for_gated_activity(self):
-        # Gated now means "signed in", and this contact is.
+    def test_a_member_can_register_for_members_content(self):
+        activity = ActivityFactory.create(
+            registration_required=True,
+            audience=Activity.Audience.MEMBERS,
+            starts_at=self.now + timedelta(days=2))
+        self.assertEqual(self.post(activity_id=activity.id).status_code, 201)
+
+    def test_a_member_cannot_register_for_private_content(self):
         activity = ActivityFactory.create(
             registration_required=True,
             audience=Activity.Audience.STUDENTS,
             starts_at=self.now + timedelta(days=2))
-        self.assertEqual(self.post(activity_id=activity.id).status_code, 201)
+        self.assertEqual(self.post(activity_id=activity.id).status_code, 403)
 
     def test_cannot_register_for_something_out_of_reach(self):
         # Signed in, but no longer approved: a lapsed contact holding a

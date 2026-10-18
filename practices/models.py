@@ -16,11 +16,13 @@ class Practice(models.Model):
         GENERAL = 'general', 'General'
 
     class Audience(models.TextChoices):
-        # Two tiers: guests and signed-in students. The old MEMBERS value
-        # is gone and its rows were migrated to STUDENTS, never to PUBLIC,
-        # so nothing gated quietly became visible to everyone.
+        # Three tiers, matching who may open what:
+        #   public   — everyone, signed in or not
+        #   members  — signed-in members and students
+        #   students — private; students only
         PUBLIC = 'public', 'Public (free intro)'
-        STUDENTS = 'students', 'Signed-in students only'
+        MEMBERS = 'members', 'Members & students'
+        STUDENTS = 'students', 'Private (students only)'
 
     title = models.CharField(max_length=255, unique=True)
     slug = models.SlugField(max_length=255, unique=True, blank=True)
@@ -29,7 +31,7 @@ class Practice(models.Model):
         max_length=12, choices=Category.choices, default=Category.GENERAL)
     minutes = models.PositiveSmallIntegerField(default=10)
     audience = models.CharField(
-        max_length=10, choices=Audience.choices, default=Audience.STUDENTS)
+        max_length=10, choices=Audience.choices, default=Audience.MEMBERS)
     audio_file = models.FileField(
         upload_to='practices/audio/', blank=True,
         help_text='Guided audio hosted on R2.')

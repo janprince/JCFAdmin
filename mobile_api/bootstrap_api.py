@@ -93,13 +93,14 @@ class BootstrapView(APIView):
         )
         platform = (request.headers.get('X-Platform', '') or '').lower()
 
-        # Two tiers now. An approved contact is a student whichever flag
-        # marks them; a signed-in contact who is not approved is neither,
-        # and 'contact' keeps that case distinguishable from a guest.
+        # Three tiers. 'contact' is a signed-in person JCF has not
+        # approved - distinguishable from a guest, and from a member.
         if contact is None:
             user_type = 'guest'
-        elif tiers.is_approved(contact):
+        elif tiers.can_open_private(contact):
             user_type = 'student'
+        elif tiers.is_signed_in(contact):
+            user_type = 'member'
         else:
             user_type = 'contact'
 

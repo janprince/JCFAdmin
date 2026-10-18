@@ -9,12 +9,13 @@ from django.utils.text import slugify
 
 class Announcement(models.Model):
     class Audience(models.TextChoices):
-        # The app has two tiers: guests and signed-in students. The old
-        # MEMBERS value is gone; existing rows were migrated to STUDENTS
-        # rather than to PUBLIC, so nothing that was gated quietly became
-        # visible to everyone.
+        # Three tiers, matching who may open what:
+        #   public   — everyone, signed in or not
+        #   members  — signed-in members and students
+        #   students — private; students only
         PUBLIC = 'public', 'Public (everyone)'
-        STUDENTS = 'students', 'Signed-in students only'
+        MEMBERS = 'members', 'Members & students'
+        STUDENTS = 'students', 'Private (students only)'
 
     title = models.CharField(max_length=255)
     body = models.TextField()

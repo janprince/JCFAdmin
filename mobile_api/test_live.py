@@ -35,7 +35,8 @@ class LiveEventTests(APITestCase):
             facilitator_role='Founder')
         self.member = Contact.objects.create(
             full_name='Ama Member', phone='+233200000071',
-            email='ama-live@example.com', is_active=True, is_member=True)
+            email='ama-live@example.com', is_active=True, is_member=True,
+            is_student=True)
 
     def _auth(self, contact=None):
         token = MobileToken.issue(contact or self.member)

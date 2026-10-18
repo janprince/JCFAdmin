@@ -19,7 +19,7 @@ class ProgramsDashboardTests(APITestCase):
         self.client.force_login(self.staff)
         self.member = Contact.objects.create(
             full_name='Ama Member', phone='+233200000001',
-            email='ama@example.com', is_active=True, is_member=True)
+            email='ama@example.com', is_active=True, is_member=True, is_student=True)
 
     def _member_headers(self):
         token = MobileToken.issue(self.member)

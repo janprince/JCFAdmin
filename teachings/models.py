@@ -94,7 +94,7 @@ class Teaching(models.Model):
 
     class Tier(models.TextChoices):
         GENERAL = 'general', 'General (open to everyone)'
-        PREMIUM = 'premium', 'Premium (members/students only)'
+        PREMIUM = 'premium', 'Private (students only)'
 
     class MediaKind(models.TextChoices):
         VIDEO = 'video', 'Video'

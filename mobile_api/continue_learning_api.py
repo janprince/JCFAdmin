@@ -81,7 +81,7 @@ def _limit_from(params):
 def _may_open(teaching, contact):
     if not teaching.is_premium:
         return True
-    return tiers.is_approved(contact)
+    return tiers.can_open_private(contact)
 
 
 def _enrolment_for(series, enrolments):

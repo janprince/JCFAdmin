@@ -88,4 +88,4 @@ class IsStudent(IsSignedIn):
     def has_permission(self, request, view):
         if not super().has_permission(request, view):
             return False
-        return tiers.is_approved(request.auth.contact)
+        return tiers.is_signed_in(request.auth.contact)

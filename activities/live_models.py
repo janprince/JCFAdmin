@@ -31,9 +31,9 @@ class LiveSession(models.Model):
         AVAILABLE = 'available', 'Available'
 
     class AccessTier(models.TextChoices):
-        # Two tiers; the old MEMBERS value migrated to STUDENTS.
         PUBLIC = 'public', 'Public'
-        STUDENTS = 'students', 'Signed-in students only'
+        MEMBERS = 'members', 'Members & students'
+        STUDENTS = 'students', 'Private (students only)'
 
     activity = models.OneToOneField(
         'activities.Activity', on_delete=models.CASCADE,
@@ -130,10 +130,13 @@ class LiveSession(models.Model):
     def allows(self, contact):
         if self.access_tier == self.AccessTier.PUBLIC:
             return True
-        # Approval is is_member — see mobile_api/tiers.py. Inlined rather
-        # than imported so this app does not depend on mobile_api.
-        return bool(contact is not None and contact.is_active
-                    and contact.is_member)
+        # Three tiers — see mobile_api/tiers.py. Inlined rather than
+        # imported so this app does not depend on mobile_api.
+        if contact is None or not contact.is_active:
+            return False
+        if self.access_tier == self.AccessTier.STUDENTS:
+            return bool(contact.is_student)
+        return bool(contact.is_member or contact.is_student)
 
     def live_viewer_count(self, now=None):
         now = now or timezone.now()

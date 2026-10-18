@@ -33,6 +33,7 @@ class AuthFlowTests(APITestCase):
             email='member@example.com',
             is_active=True,
             is_member=True,
+            is_student=True,
         )
 
     def _request_code(self, identifier):
@@ -242,10 +243,21 @@ class ContentTierTests(APITestCase):
         self.draft = Teaching.objects.create(
             topic='Unpublished Draft', status=Teaching.Status.PENDING,
         )
+        # Premium is private material, so the contact who opens it is a
+        # student. A plain member is covered by test_a_member_cannot_...
         self.member = Contact.objects.create(
-            full_name='Member', phone='+233200000001',
+            full_name='Student', phone='+233200000001',
             email='m@example.com', is_active=True, is_member=True,
+            is_student=True,
         )
+        self.plain_member = Contact.objects.create(
+            full_name='Member', phone='+233200000009',
+            email='pm@example.com', is_active=True, is_member=True,
+        )
+
+    def _plain_member_auth(self):
+        token = MobileToken.issue(self.plain_member)
+        return {'HTTP_AUTHORIZATION': f'Bearer {token.access_token}'}
 
     def _member_auth(self):
         token = MobileToken.issue(self.member)
@@ -271,7 +283,14 @@ class ContentTierTests(APITestCase):
         )
         self.assertEqual(denied.status_code, 403)
 
-    def test_member_can_open_premium(self):
+    def test_a_plain_member_cannot_open_premium(self):
+        # Membership is not a key to private material; studying is.
+        resp = self.client.get(
+            reverse('mobile_api:teaching_detail', args=[self.premium.slug]),
+            **self._plain_member_auth())
+        self.assertIn(resp.status_code, (403, 404))
+
+    def test_student_can_open_premium(self):
         resp = self.client.get(
             reverse('mobile_api:teaching_detail', args=['advanced-innerspace']),
             **self._member_auth(),
@@ -279,7 +298,7 @@ class ContentTierTests(APITestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.data['youtube_url'], 'https://youtu.be/premium')
 
-    def test_member_list_unlocks_premium(self):
+    def test_student_list_unlocks_premium(self):
         resp = self.client.get(reverse('mobile_api:teaching_list'), **self._member_auth())
         by_slug = {t['slug']: t for t in resp.data['results']}
         self.assertFalse(by_slug['advanced-innerspace']['is_locked'])
@@ -405,7 +424,7 @@ class ProgramTests(APITestCase):
             requires_payment=False, is_published=True,
         )
         self.retreat = Program.objects.create(
-            title='Annual Retreat', year=2026, audience=Program.Audience.STUDENTS,
+            title='Annual Retreat', year=2026, audience=Program.Audience.MEMBERS,
             requires_payment=True, is_published=True,
         )
         CostLineItem.objects.create(program=self.retreat, label='Registration', amount=400, unit=CostLineItem.Unit.FLAT)
@@ -551,7 +570,7 @@ class EngagementTests(APITestCase):
             title='Public News', body='hi', audience=Announcement.Audience.PUBLIC,
         )
         self.mem = Announcement.objects.create(
-            title='Members Only', body='secret', audience=Announcement.Audience.STUDENTS,
+            title='Members Only', body='secret', audience=Announcement.Audience.MEMBERS,
         )
 
     def _auth(self, contact=None):

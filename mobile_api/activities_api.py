@@ -343,10 +343,10 @@ def _apply_filters(qs, params, contact):
     if params.get('access') == 'open_to_me':
         if contact is None:
             qs = qs.filter(audience=Activity.Audience.PUBLIC)
-        elif not tiers.is_approved(contact):
-            # Was `contact.is_student`, which quietly hid gated activities
-            # from an approved member using the "open to me" filter.
-            qs = qs.exclude(audience=Activity.Audience.STUDENTS)
+        else:
+            # Narrow to exactly what this caller may open, so the filter
+            # never promises something they would be refused.
+            qs = qs.filter(audience__in=tiers.attendable_audiences(contact))
 
     query = (params.get('q') or '').strip()
     if query:

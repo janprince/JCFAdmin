@@ -18,10 +18,7 @@ def allowed_audience_values(contact):
     """What this caller may see: public always, students once signed in.
 
 """
-    values = {Announcement.Audience.PUBLIC}
-    if tiers.is_approved(contact):
-        values.add(Announcement.Audience.STUDENTS)
-    return values
+    return set(tiers.attendable_audiences(contact))
 
 
 # --- Serializers ---

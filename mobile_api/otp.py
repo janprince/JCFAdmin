@@ -47,8 +47,8 @@ def find_any_contact(identifier: str):
 
 
 def is_approved(contact) -> bool:
-    """Approved for the app. One definition, in tiers."""
-    return tiers.is_approved(contact)
+    """May this contact sign in. One definition, in tiers."""
+    return tiers.is_signed_in(contact)
 
 
 def find_contact(identifier: str):
