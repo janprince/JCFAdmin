@@ -10,19 +10,16 @@ from rest_framework.views import APIView
 from consultations.models import Consultation
 from engagement.models import (Announcement, AnnouncementRead,
                                DailyInspiration, DeviceToken, Notification)
+from . import tiers
 from .authentication import IsSignedIn, MobileTokenAuthentication
 
 
 def allowed_audience_values(contact):
     """What this caller may see: public always, students once signed in.
 
-    `is_member` still counts as approved — it is a CRM flag, not an app
-    tier — so a contact who was a member yesterday sees the same content
-    today.
-    """
+"""
     values = {Announcement.Audience.PUBLIC}
-    if contact is not None and contact.is_active and (
-            contact.is_student or contact.is_member):
+    if tiers.is_approved(contact):
         values.add(Announcement.Audience.STUDENTS)
     return values
 

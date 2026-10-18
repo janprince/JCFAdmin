@@ -22,7 +22,7 @@ class GlobalSearchTests(APITestCase):
     def setUp(self):
         self.student = Contact.objects.create(
             full_name='Kofi Student', phone='+233200000031',
-            email='kofi-search@example.com', is_active=True, is_student=True)
+            email='kofi-search@example.com', is_active=True, is_member=True, is_student=True)
         Teaching.objects.create(
             topic='Awareness in Everyday Life', author='Dr. Baffour Jan',
             description='Explore how awareness transforms ordinary moments.',

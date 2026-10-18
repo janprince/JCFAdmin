@@ -21,7 +21,7 @@ class StudentHomeTests(APITestCase):
     def setUp(self):
         self.student = Contact.objects.create(
             full_name='Kwame Asante', phone='+233200000051',
-            email='kwame@example.com', is_active=True, is_student=True)
+            email='kwame@example.com', is_active=True, is_member=True, is_student=True)
         self.program = Program.objects.create(
             title='InnerSpace Foundations', year=2026, audience='students',
             is_published=True)

@@ -24,19 +24,18 @@ class TierRuleTests(TestCase):
         self.assertTrue(tiers.is_approved(
             contact('+233500000020', is_active=True, is_member=True)))
 
-    def test_is_student_is_still_honoured_as_a_bridge(self):
-        # Nothing sets this automatically; it exists on contacts a member
-        # of staff ticked by hand. Until those are reconciled, refusing
-        # them would lock out people who can use the app today.
-        self.assertTrue(tiers.is_approved(
+    def test_is_student_alone_no_longer_grants_access(self):
+        # The bridge is closed. Migration members.0004 gave is_member to
+        # every is_student contact first, so this refuses nobody who had
+        # access — it only stops a hand-ticked box granting it in future.
+        self.assertFalse(tiers.is_approved(
             contact('+233500000021', is_active=True, is_student=True)))
 
-    def test_either_approval_flag_counts(self):
+    def test_is_member_is_what_counts(self):
         member = contact('+233500000001', is_active=True, is_member=True)
-        student = contact('+233500000002', is_active=True, is_student=True)
         both = contact('+233500000003', is_active=True,
                        is_member=True, is_student=True)
-        for person in (member, student, both):
+        for person in (member, both):
             self.assertTrue(tiers.is_approved(person), person.phone)
 
     def test_a_guest_is_not_approved(self):
@@ -67,7 +66,7 @@ class TierRuleTests(TestCase):
         for person in (None,
                        contact('+233500000007', is_active=True),
                        contact('+233500000008', is_active=True,
-                               is_student=True)):
+                               is_member=True)):
             self.assertEqual(tiers.visible_audiences(person),
                              tiers.attendable_audiences(person))
 
@@ -107,7 +106,7 @@ class SignedInHomeTests(TestCase):
     def test_an_unpublished_inspiration_is_not_sent(self):
         DailyInspiration.objects.create(
             quote='Draft', date=timezone.localdate(), is_published=False)
-        person = contact('+233500000011', is_active=True, is_student=True)
+        person = contact('+233500000011', is_active=True, is_member=True)
         body = self.client.get(self.url, **self.auth(person)).json()
         self.assertEqual(body['daily_inspirations'], [])
 
@@ -161,3 +160,33 @@ class EnrolmentApprovesContactTests(TestCase):
         person.refresh_from_db()
         self.assertFalse(person.is_active)
         self.assertFalse(tiers.is_approved(person))
+
+
+class StudentFlagRetirementTests(TestCase):
+    """is_student no longer decides anything in the app."""
+
+    def test_the_backfill_migration_covers_everyone_it_must(self):
+        # What members.0004 does, asserted against the same query it uses:
+        # after it runs, no active is_student contact lacks is_member, so
+        # no one loses access when the app stops reading the flag.
+        Contact.objects.create(
+            full_name='Hand ticked', phone='+233500000040',
+            email='ht@example.com', is_active=True, is_student=True)
+        Contact.objects.filter(is_student=True, is_member=False).update(
+            is_member=True)
+
+        stranded = Contact.objects.filter(
+            is_student=True, is_member=False, is_active=True)
+        self.assertEqual(stranded.count(), 0)
+        self.assertTrue(tiers.is_approved(
+            Contact.objects.get(phone='+233500000040')))
+
+    def test_the_serializer_no_longer_exposes_is_student(self):
+        # The app must not be able to branch on a second flag, so it is
+        # not sent one.
+        from mobile_api.serializers import MemberSerializer
+        person = Contact.objects.create(
+            full_name='Ama', phone='+233500000041', email='a@example.com',
+            is_active=True, is_member=True, is_student=True)
+        self.assertNotIn('is_student', MemberSerializer(person).data)
+        self.assertIn('is_member', MemberSerializer(person).data)

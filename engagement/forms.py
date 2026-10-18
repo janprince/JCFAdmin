@@ -64,9 +64,8 @@ class NotificationComposeForm(forms.Form):
         audience = self.cleaned_data['audience']
         if audience == 'single':
             return [self.cleaned_data['contact']]
-        # Every approved contact, by either flag — see audience_contacts.
-        return list(Contact.objects.filter(is_active=True).filter(
-            Q(is_student=True) | Q(is_member=True)))
+        # Every approved contact — see audience_contacts.
+        return list(Contact.objects.filter(is_active=True, is_member=True))
 
 
 class DailyInspirationForm(forms.ModelForm):

@@ -67,7 +67,7 @@ class BootstrapTests(TestCase):
         self.assertEqual(body['session']['user_type'], 'student')
 
     def test_a_student_is_reported_as_a_student(self):
-        contact = make_contact('+233700000002', is_student=True)
+        contact = make_contact('+233700000002', is_member=True, is_student=True)
         body = self.client.get(self.url, **self.auth(contact)).json()
         self.assertEqual(body['session']['user_type'], 'student')
 

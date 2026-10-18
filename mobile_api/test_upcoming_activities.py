@@ -403,7 +403,7 @@ class UpcomingFeedTests(TestCase):
         self.assertTrue(item['access']['allowed'])
 
     def test_student_opens_everything(self):
-        student = make_contact('+233200000002', is_student=True)
+        student = make_contact('+233200000002', is_member=True, is_student=True)
         ActivityFactory.create(audience=Activity.Audience.STUDENTS)
         item = self.get(student).json()['results'][0]
         self.assertTrue(item['access']['allowed'])

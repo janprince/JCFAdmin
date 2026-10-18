@@ -130,10 +130,10 @@ class LiveSession(models.Model):
     def allows(self, contact):
         if self.access_tier == self.AccessTier.PUBLIC:
             return True
-        # Either flag means an approved contact; `is_member` is a CRM
-        # marker, not an app tier. See mobile_api/tiers.py.
+        # Approval is is_member — see mobile_api/tiers.py. Inlined rather
+        # than imported so this app does not depend on mobile_api.
         return bool(contact is not None and contact.is_active
-                    and (contact.is_student or contact.is_member))
+                    and contact.is_member)
 
     def live_viewer_count(self, now=None):
         now = now or timezone.now()

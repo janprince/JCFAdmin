@@ -20,7 +20,7 @@ class EngagementDashboardTests(APITestCase):
             email='ama@example.com', is_active=True, is_member=True)
         self.student = Contact.objects.create(
             full_name='Kofi Student', phone='+233200000002',
-            email='kofi@example.com', is_active=True, is_student=True)
+            email='kofi@example.com', is_active=True, is_member=True, is_student=True)
 
     def _member_api(self, contact):
         token = MobileToken.issue(contact)

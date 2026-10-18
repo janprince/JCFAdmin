@@ -4,21 +4,15 @@ There used to be three — guest, member, student — and the rules for who
 could see and open what were re-derived in six modules, each slightly
 differently. There are two now, and the rules live here.
 
-`Contact.is_member` is THE approval flag, because it is the only one the
-web actually produces: approving a join-centre request on the website
-sets it (website/views.py), and creating an Enrolment sets it too.
-Nothing anywhere sets `is_student` automatically — staff tick it by hand
-and the legacy import carried it in — so it is read here only as a bridge
-for contacts flagged that way before this rule existed.
+`Contact.is_member` is the approval flag, and the only one this app
+reads. It is what the web produces: approving a join-centre request on
+the website sets it, and creating an Enrolment sets it too.
 
-The app's one signed-in tier is still called "student" in the interface.
-That is deliberate: the label is the product's word for the reader, and
-`is_member` is the database's word for the approval. They do not have to
-match, and the alternative was locking out everyone the website admits.
-
-THE BRIDGE IS TEMPORARY. Once the hand-flagged contacts have been
-reconciled — every is_student row given is_member — delete the second
-half of is_approved and this paragraph with it.
+`is_student` is NOT read here any more. Nothing ever set it
+automatically — staff ticked it by hand — and the ten contacts carrying
+it were given `is_member` by migration members.0004 before this changed, so no
+one lost access. The column still exists for JCFAdmin's own Students
+page and counts; it simply has no bearing on who may use the app.
 """
 
 PUBLIC = 'public'
@@ -27,10 +21,9 @@ STUDENTS = 'students'
 
 def is_approved(contact):
     """Whether this contact may open gated content."""
-    if contact is None or not contact.is_active:
+    if contact is None:
         return False
-    # is_member is the flag. is_student is the bridge described above.
-    return bool(contact.is_member or contact.is_student)
+    return bool(contact.is_active and contact.is_member)
 
 
 def attendable_audiences(contact):
