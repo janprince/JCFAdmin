@@ -7,7 +7,7 @@ from rest_framework.test import APITestCase
 from members.models import Contact
 from mobile_api.models import MobileToken
 
-from .models import Teaching, TeachingSeries
+from .models import Teaching, TeachingChapter, TeachingSeries, TeachingTopic
 
 
 class TeachingsDashboardTests(APITestCase):
@@ -27,7 +27,7 @@ class TeachingsDashboardTests(APITestCase):
         # Author a series, then a published premium lesson inside it.
         self.client.post(reverse('teachings:series_create'), {
             'title': 'InnerSpace Level 1', 'description': 'The first steps.',
-            'order': 0, 'is_published': 'on',
+            'order': 0, 'is_published': 'on', 'category': 'other',
         })
         series = TeachingSeries.objects.get()
         res = self.client.post(reverse('teachings:teaching_create'), {
@@ -43,13 +43,19 @@ class TeachingsDashboardTests(APITestCase):
         self.assertEqual(teaching.tier, 'premium')
         self.assertEqual(teaching.series, series)
 
-        # Guest: listed but locked, media withheld on detail.
+        # Guest: not listed (no path to private material); a direct link
+        # gets the locked preview with the media withheld.
         listing = self.client.get('/api/mobile/v1/teachings/')
-        row = listing.data['results'][0]
-        self.assertTrue(row['is_locked'])
-        self.assertEqual(row['series'], series.slug)
+        self.assertEqual(listing.data['results'], [])
         detail = self.client.get(f'/api/mobile/v1/teachings/{teaching.slug}/')
-        self.assertEqual(detail.status_code, 403)
+        self.assertEqual(detail.status_code, 200)
+        self.assertTrue(detail.data['locked'])
+        self.assertNotIn('youtube_url', detail.data)
+
+        # Student: listed in the series.
+        listing = self.client.get(
+            '/api/mobile/v1/teachings/', **self._member_headers())
+        self.assertEqual(listing.data['results'][0]['series'], series.slug)
 
         # Member: unlocked with media.
         detail = self.client.get(
@@ -77,6 +83,95 @@ class TeachingsDashboardTests(APITestCase):
 
         listing = self.client.get('/api/mobile/v1/teachings/')
         self.assertEqual(listing.data['results'], [])  # pending is invisible
+
+
+class LearnAuthoringTests(APITestCase):
+    """Topics, "Start here" and chapters are authored in the dashboard and
+    reach the app (Learn designs 5.1, 5.4, 5.5)."""
+
+    def setUp(self):
+        self.staff = get_user_model().objects.create_user(
+            username='staff2', email='staff2@jcf.org', password='x')
+        self.client.force_login(self.staff)
+
+    def test_topic_crud_and_tagging_reaches_the_library(self):
+        res = self.client.post(reverse('teachings:topic_create'), {
+            'name': 'Awareness', 'order': 1, 'is_active': 'on'})
+        self.assertEqual(res.status_code, 302)
+        topic = TeachingTopic.objects.get()
+        self.assertEqual(topic.slug, 'awareness')
+        self.assertEqual(self.client.get(
+            reverse('teachings:topic_list')).status_code, 200)
+
+        self.client.post(reverse('teachings:teaching_create'), {
+            'topic': 'Seeing Clearly', 'format': 'lecture',
+            'language': 'english', 'status': 'published',
+            'description': '', 'topics': [topic.pk],
+        })
+        teaching = Teaching.objects.get()
+        self.assertEqual(list(teaching.topics.all()), [topic])
+
+        listing = self.client.get(
+            '/api/mobile/v1/teachings/', {'topic': 'awareness'})
+        self.assertEqual(listing.data['results'][0]['topics'],
+                         [{'slug': 'awareness', 'name': 'Awareness'}])
+
+        # A retired topic is no longer offered or shown.
+        self.client.post(reverse('teachings:topic_update', args=[topic.pk]),
+                         {'name': 'Awareness', 'order': 1})
+        listing = self.client.get('/api/mobile/v1/teachings/')
+        self.assertEqual(listing.data['results'][0]['topics'], [])
+
+    def test_start_here_moves_between_series(self):
+        for title in ('First Steps', 'Second Steps'):
+            self.client.post(reverse('teachings:series_create'), {
+                'title': title, 'order': 0, 'is_published': 'on', 'category': 'other',
+                'start_here': 'on'})
+        flagged = list(TeachingSeries.objects.filter(start_here=True)
+                       .values_list('title', flat=True))
+        self.assertEqual(flagged, ['Second Steps'])
+        res = self.client.get('/api/mobile/v1/series/start-here/')
+        self.assertEqual(res.data['series']['title'], 'Second Steps')
+
+    def test_chapters_are_edited_with_the_teaching(self):
+        teaching = Teaching.objects.create(
+            topic='A More Conscious Tomorrow', status='published')
+        url = reverse('teachings:teaching_update', args=[teaching.pk])
+        self.assertContains(self.client.get(url), 'Chapters')
+        res = self.client.post(url, {
+            'topic': teaching.topic, 'format': 'lecture',
+            'language': 'english', 'status': 'published', 'description': '',
+            'chapters-TOTAL_FORMS': '2', 'chapters-INITIAL_FORMS': '0',
+            'chapters-MIN_NUM_FORMS': '0', 'chapters-MAX_NUM_FORMS': '1000',
+            'resources-TOTAL_FORMS': '0', 'resources-INITIAL_FORMS': '0',
+            'resources-MIN_NUM_FORMS': '0', 'resources-MAX_NUM_FORMS': '1000',
+            'chapters-0-order': '0', 'chapters-0-at_seconds': '0',
+            'chapters-0-title': 'Where awareness begins',
+            'chapters-1-order': '1', 'chapters-1-at_seconds': '400',
+            'chapters-1-title': 'Habits we stop noticing',
+        })
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(
+            list(TeachingChapter.objects.values_list('at_seconds', 'title')),
+            [(0, 'Where awareness begins'), (400, 'Habits we stop noticing')])
+
+        detail = self.client.get(f'/api/mobile/v1/teachings/{teaching.slug}/')
+        self.assertEqual(detail.data['chapters'][1],
+                         {'at_seconds': 400, 'title': 'Habits we stop noticing'})
+
+        # An invalid chapter keeps the form open with its error.
+        res = self.client.post(url, {
+            'topic': teaching.topic, 'format': 'lecture',
+            'language': 'english', 'status': 'published', 'description': '',
+            'chapters-TOTAL_FORMS': '1', 'chapters-INITIAL_FORMS': '0',
+            'chapters-MIN_NUM_FORMS': '0', 'chapters-MAX_NUM_FORMS': '1000',
+            'resources-TOTAL_FORMS': '0', 'resources-INITIAL_FORMS': '0',
+            'resources-MIN_NUM_FORMS': '0', 'resources-MAX_NUM_FORMS': '1000',
+            'chapters-0-order': '0', 'chapters-0-at_seconds': '',
+            'chapters-0-title': 'No time given',
+        })
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(TeachingChapter.objects.count(), 2)
 
 
 class AcceptLanguageTests(APITestCase):

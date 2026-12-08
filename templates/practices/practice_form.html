@@ -40,6 +40,33 @@
                     </div>
                     <div class="row">
                         <div class="col-md-6 mb-3">
+                            <label class="form-label">Guide</label>
+                            {{ form.guide }}{{ form.guide.errors }}
+                            <div class="form-text">Shown as "Guided by …" on the practice page.</div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Languages</label>
+                            <div>{% for box in form.languages %}<div class="form-check form-check-inline">{{ box.tag }}<label class="form-check-label" for="{{ box.id_for_label }}">{{ box.choice_label }}</label></div>{% endfor %}</div>
+                            {{ form.languages.errors }}
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Journey level (optional)</label>
+                        {{ form.level }}{{ form.level.errors }}
+                        <div class="form-text">{{ form.level.help_text }}</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">How it unfolds</label>
+                        {{ form.steps_text }}{{ form.steps_text.errors }}
+                        <div class="form-text">{{ form.steps_text.help_text }} The app follows the start times while the guided audio plays.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Image (optional)</label>
+                        {{ form.image }}{{ form.image.errors }}
+                        <div class="form-text">Shown on the app's practice cards. Public practices show a "Free" badge.</div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
                             <label class="form-label">Audio file (R2)</label>
                             {{ form.audio_file }}
                         </div>
