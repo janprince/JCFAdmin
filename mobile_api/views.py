@@ -3,12 +3,13 @@ from django.conf import settings
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.response import Response
-from rest_framework.throttling import ScopedRateThrottle
+from mobile_api.throttling import MobileScopedRateThrottle
 from rest_framework.views import APIView
 
 from .authentication import IsSignedIn, MobileTokenAuthentication
 from .models import MAX_CODE_ATTEMPTS, LoginCode, MobileToken
 from .otp import (RESEND_COOLDOWN_SECONDS, find_any_contact, find_contact,
+                  is_ambiguous, phone_sign_in_enabled,
                   is_approved, looks_like_email, mask_email, mask_phone,
                   normalize, send_code)
 from .serializers import MemberSerializer
@@ -22,7 +23,7 @@ class RequestCodeView(APIView):
 
     authentication_classes = []
     permission_classes = []
-    throttle_classes = [ScopedRateThrottle]
+    throttle_classes = [MobileScopedRateThrottle]
     throttle_scope = 'request_code'
 
     def post(self, request):
@@ -33,7 +34,17 @@ class RequestCodeView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        # Email only unless phone sign-in is switched on: a phone number is
+        # answered with a status the app can explain, and no SMS is sent.
+        if not looks_like_email(identifier) and not phone_sign_in_enabled():
+            return Response({'status': 'email_required'})
+
         contact = find_contact(identifier)
+        if contact is None and is_ambiguous(identifier):
+            # Two records share this email: not "awaiting approval". The
+            # not-found screen sends the person to their centre, who must
+            # separate the records.
+            return Response({'status': 'not_found'})
         if contact is None:
             if find_any_contact(identifier) is not None:
                 # Exists but inactive -> awaiting approval (design 16).
@@ -44,7 +55,18 @@ class RequestCodeView(APIView):
 
         payload = {'status': 'sent'}
         if contact:
-            prefer_sms = not looks_like_email(identifier)
+            # The route follows the identifier, unless the app asks for the
+            # contact's other one ("Send to a•••@gmail.com instead",
+            # design 2.5). Only routes the contact actually has are used.
+            requested = str(request.data.get('channel', '')).strip().lower()
+            if requested == 'sms' and not phone_sign_in_enabled():
+                requested = ''
+            if requested in ('sms', 'email'):
+                prefer_sms = requested == 'sms'
+            else:
+                prefer_sms = not looks_like_email(identifier)
+            wanted = (LoginCode.Channel.SMS if prefer_sms and contact.phone
+                      else LoginCode.Channel.EMAIL)
 
             # Honest resend countdown: within the cooldown we do not re-send,
             # we just report how long is left.
@@ -54,7 +76,12 @@ class RequestCodeView(APIView):
                 .first()
             )
             remaining = 0
-            if latest and not latest.is_expired:
+            # Explicitly asking for the other route sends a fresh code at
+            # once: the cooldown is about not spamming one inbox, and the
+            # first code may never arrive. Otherwise the cooldown holds.
+            switching = requested in ('sms', 'email') and (
+                latest is not None and latest.channel != wanted)
+            if latest and not latest.is_expired and not switching:
                 age = (timezone.now() - latest.created_at).total_seconds()
                 remaining = max(0, int(RESEND_COOLDOWN_SECONDS - age))
 
@@ -75,6 +102,18 @@ class RequestCodeView(APIView):
                     mask_phone(latest.destination) if sms
                     else mask_email(latest.destination)
                 )
+                # The contact's other route, masked, so the app can offer
+                # it when a code does not arrive. Omitted when there is none.
+                email = (contact.email or '').strip()
+                phone = str(contact.phone) if contact.phone else ''
+                if sms and email:
+                    payload['alternate'] = {
+                        'channel': 'email',
+                        'masked_destination': mask_email(email)}
+                elif not sms and phone and phone_sign_in_enabled():
+                    payload['alternate'] = {
+                        'channel': 'sms',
+                        'masked_destination': mask_phone(phone)}
         return Response(payload)
 
 

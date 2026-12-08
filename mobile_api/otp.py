@@ -30,6 +30,15 @@ def normalize(identifier: str) -> str:
     return (identifier or '').strip()
 
 
+def is_ambiguous(identifier: str) -> bool:
+    """True when the email matches more than one active contact."""
+    identifier = normalize(identifier)
+    if not looks_like_email(identifier):
+        return False
+    return Contact.objects.filter(
+        is_active=True, email__iexact=identifier).count() > 1
+
+
 def find_any_contact(identifier: str):
     """Find a Contact by email or phone WITHOUT the active/approved filter —
     used to distinguish 'not found' from 'found but awaiting approval'."""
@@ -51,6 +60,13 @@ def is_approved(contact) -> bool:
     return tiers.is_signed_in(contact)
 
 
+def phone_sign_in_enabled() -> bool:
+    """Sign-in is by email only unless MOBILE_PHONE_SIGNIN is switched on
+    (owner decision, Dec 2026). Phone support stays in the code so it can
+    return without a release."""
+    return bool(getattr(settings, 'MOBILE_PHONE_SIGNIN', False))
+
+
 def find_contact(identifier: str):
     """Find a single active Contact by email or phone. Returns None if absent/ambiguous."""
     identifier = normalize(identifier)
@@ -65,7 +81,15 @@ def find_contact(identifier: str):
         qs = Contact.objects.filter(is_active=True).filter(
             Q(phone__icontains=digits) | Q(telephone__icontains=digits)
         )
-    return qs.first()
+    # Two records sharing one email or number are ambiguous: signing in as
+    # "the first" would let one person into another's account. Refuse to
+    # guess; the office has to separate the records.
+    matches = list(qs[:2])
+    if len(matches) != 1:
+        if len(matches) > 1:
+            logger.warning('Sign-in identifier matches several contacts; refused.')
+        return None
+    return matches[0]
 
 
 def _email_code(contact, email, code):

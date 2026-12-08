@@ -20,15 +20,14 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from activities.models import Activity, ActivityReminder
-from engagement.models import (Announcement, AnnouncementRead,
+from engagement.models import (AnnouncementRead,
                                DailyInspiration, Notification)
 from practices.models import PracticeLog
 from studies.models import Enrolment, Mentorship, Milestone, PracticeAssignment
 from teachings.models import Teaching, TeachingProgress
 
-from . import tiers
 from .authentication import IsStudent, MobileTokenAuthentication
-from .engagement_api import InspirationSerializer
+from .engagement_api import InspirationSerializer, visible_announcements
 from .practices_api import _streak
 
 # How soon before a live class the join button opens.
@@ -119,11 +118,67 @@ def _enrolment_json(enrolment, percent, lessons, nxt):
     }
 
 
-def _continue_course(enrolment, lessons, completed, nxt):
+def _levels(enrolment):
+    """The series' published modules in order, as {module id: number}.
+
+    The app calls a module a *level* ("Level 2 · Awareness & Balance").
+    A series authored without modules has no levels, and says so with an
+    empty map rather than inventing a "Level 1".
+    """
+    if enrolment is None or enrolment.series_id is None:
+        return {}
+    modules = enrolment.series.modules.filter(
+        is_published=True).order_by('order', 'id')
+    return {module.id: number for number, module in enumerate(modules, 1)}
+
+
+def _lesson_number(lessons, lesson):
+    """1-based position in the curriculum, or None when not in it."""
+    ids = [item.id for item in lessons]
+    return ids.index(lesson.id) + 1 if lesson.id in ids else None
+
+
+def _next_step(enrolment, lessons, completed, nxt, levels):
+    """The first locked lesson after the one being continued.
+
+    Locked means its prerequisite is not complete — the same rule the
+    lesson screen applies (continue_learning_api). When that prerequisite
+    closes a level, the unlock rule is the level ("Complete Level 2"),
+    otherwise it is the prerequisite lesson itself.
+    """
+    if enrolment is None or nxt is None:
+        return None
+    start = _lesson_number(lessons, nxt)
+    if start is None:
+        return None
+    for lesson in lessons[start:]:
+        required = lesson.prerequisite
+        if required is None or required.id in completed:
+            continue
+        requires_level = None
+        if required.module_id in levels:
+            in_module = [item for item in lessons
+                         if item.module_id == required.module_id]
+            if in_module and in_module[-1].id == required.id:
+                requires_level = levels[required.module_id]
+        return {
+            'lesson_id': lesson.slug,
+            'lesson_title': lesson.topic,
+            'lesson_number': _lesson_number(lessons, lesson),
+            'requires_lesson_title': required.topic,
+            'requires_level': requires_level,
+            'destination_id': DEST_LESSON,
+        }
+    return None
+
+
+def _continue_course(enrolment, lessons, completed, nxt, levels=None):
     if enrolment is None or nxt is None:
         return None
     total = len(lessons)
     done = len(completed)
+    levels = levels or {}
+    module = nxt.module if nxt.module_id in levels else None
     return {
         'course_id': enrolment.series.slug if enrolment.series else '',
         'course_title': enrolment.series.title if enrolment.series else '',
@@ -132,6 +187,11 @@ def _continue_course(enrolment, lessons, completed, nxt):
         'lesson_id': nxt.slug,
         'lesson_title': nxt.topic,
         'lesson_type': nxt.media_kind,
+        # Where the lesson sits, for "Continue Lesson 4" and "Level 2".
+        'lesson_number': _lesson_number(lessons, nxt),
+        'total_lessons': total,
+        'level_number': levels[module.id] if module else None,
+        'level_title': module.title if module else '',
         'image_url': nxt.thumbnail.url if nxt.thumbnail else '',
         'progress_percentage': round(done * 100 / total) if total else 0,
         'remaining_seconds': sum(
@@ -319,14 +379,12 @@ def _updates(contact, now):
     read_ids = set(
         AnnouncementRead.objects.filter(contact=contact)
         .values_list('announcement_id', flat=True))
-    for row in Announcement.objects.filter(
-            is_published=True,
-            audience__in=tiers.visible_audiences(contact))[:5]:
+    for row in visible_announcements(contact)[:5]:
         items.append({
             'id': f'announcement-{row.id}',
             'type': 'announcement',
             'title': row.title,
-            'summary': row.body[:160],
+            'summary': row.summary_text,
             'published_at': row.created_at.isoformat(),
             'due_at': None,
             'priority': 'important' if row.pinned else 'normal',
@@ -356,6 +414,7 @@ class StudentHomeView(APIView):
         lessons, completed, nxt = _lesson_state(contact, enrolment)
         percent = (round(len(completed) * 100 / len(lessons))
                    if lessons else 0)
+        levels = _levels(enrolment)
 
         active = [
             _enrolment_json(e, percent if e == enrolment else 0,
@@ -371,7 +430,9 @@ class StudentHomeView(APIView):
                 if enrolment else None),
             'active_enrolments': active,
             'continue_course': _continue_course(
-                enrolment, lessons, completed, nxt),
+                enrolment, lessons, completed, nxt, levels),
+            'next_step': _next_step(
+                enrolment, lessons, completed, nxt, levels),
             'assigned_practices': _assigned_practices(contact, now),
             'next_live_class': _next_live_class(contact, now),
             'progress_summary': _progress_summary(

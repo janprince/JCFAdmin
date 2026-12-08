@@ -67,3 +67,16 @@ def visible_audiences(contact):
 def may_open(audience, contact):
     """Whether this caller may open a thing with this audience."""
     return audience in attendable_audiences(contact)
+
+
+def has_path_to_private(contact):
+    """Whether this caller may be *shown* private material they cannot
+    open yet (design 5.1–5.4: "locked items only to readers who have a
+    path to them").
+
+    A signed-in member has one — enrolling in the student path at their
+    centre opens it — so private teachings are listed to them with a lock
+    and the path's name. A guest has no path inside the app, and, as
+    `visible_audiences` says, is not told gated content exists.
+    """
+    return can_open_private(contact) or is_signed_in(contact)

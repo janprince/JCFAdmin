@@ -89,3 +89,20 @@ class IsStudent(IsSignedIn):
         if not super().has_permission(request, view):
             return False
         return tiers.is_signed_in(request.auth.contact)
+
+
+class IsAccountHolder(IsSignedIn):
+    """A signed-in, active member or student (tiers.is_signed_in).
+
+    The gate for account features — groups (D-49), volunteering (D-55),
+    sharing a testimony (D-64). It checks exactly what IsStudent checks;
+    IsStudent's name and message wrongly suggest students only, so new
+    code uses this one.
+    """
+
+    message = _('Sign in to use this.')
+
+    def has_permission(self, request, view):
+        if not super().has_permission(request, view):
+            return False
+        return tiers.is_signed_in(request.auth.contact)

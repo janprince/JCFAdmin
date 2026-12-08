@@ -133,3 +133,22 @@ class BootstrapTests(TestCase):
         self.assertTrue(body['enabled'])
         self.assertIsNone(body['title'])
         self.assertIsNone(body['message'])
+        self.assertIsNone(body['expected_back'])
+
+    @override_settings(MOBILE_MAINTENANCE=True,
+                       MOBILE_MAINTENANCE_UNTIL='2026-12-04T14:30:00Z')
+    def test_maintenance_reports_when_it_is_expected_back(self):
+        body = self.client.get(self.url).json()['maintenance']
+        self.assertEqual(body['expected_back'], '2026-12-04T14:30:00+00:00')
+
+    @override_settings(MOBILE_MAINTENANCE=True,
+                       MOBILE_MAINTENANCE_UNTIL='2026-12-04 14:30')
+    def test_expected_back_without_a_zone_is_read_as_utc(self):
+        body = self.client.get(self.url).json()['maintenance']
+        self.assertEqual(body['expected_back'], '2026-12-04T14:30:00+00:00')
+
+    @override_settings(MOBILE_MAINTENANCE=True,
+                       MOBILE_MAINTENANCE_UNTIL='after lunch')
+    def test_unreadable_expected_back_is_left_out(self):
+        body = self.client.get(self.url).json()['maintenance']
+        self.assertIsNone(body['expected_back'])

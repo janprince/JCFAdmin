@@ -64,7 +64,25 @@ def maintenance_state():
             getattr(settings, 'MOBILE_MAINTENANCE_MESSAGE', '') or None,
         'allow_offline':
             bool(getattr(settings, 'MOBILE_MAINTENANCE_ALLOW_OFFLINE', True)),
+        # When staff expect the app back, so the maintenance screen can say
+        # "Expected back by 14:30". An ISO 8601 datetime; anything that
+        # does not parse is left out rather than shown wrong.
+        'expected_back': _expected_back(),
     }
+
+
+def _expected_back():
+    raw = getattr(settings, 'MOBILE_MAINTENANCE_UNTIL', '') or ''
+    if not raw:
+        return None
+    from django.utils.dateparse import parse_datetime
+    value = parse_datetime(str(raw))
+    if value is None:
+        return None
+    if timezone.is_naive(value):
+        from datetime import timezone as dt_timezone
+        value = timezone.make_aware(value, dt_timezone.utc)
+    return value.isoformat()
 
 
 class BootstrapView(APIView):
