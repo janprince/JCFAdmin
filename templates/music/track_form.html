@@ -1,0 +1,69 @@
+{% extends "layouts/dashboard.html" %}
+
+{% block title %}{% if object %}Edit{% else %}New{% endif %} Track | JCF Management{% endblock %}
+{% block page_title %}{% if object %}Edit Track{% else %}New Track{% endif %}{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'dashboard:analytics' %}">Dashboard</a></li>
+<li class="breadcrumb-item"><a href="{% url 'music:track_list' %}">Music & chants</a></li>
+<li class="breadcrumb-item active">{% if object %}Edit{% else %}New{% endif %}</li>
+{% endblock %}
+
+{% block content %}
+<div class="row mt-3">
+    <div class="col-xl-8">
+        <div class="card">
+            <div class="card-body">
+                <form method="post" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors.0 }}</div>{% endif %}
+                    <div class="mb-3">
+                        <label class="form-label">Title <span class="text-danger">*</span></label>
+                        {{ form.title }}{{ form.title.errors }}
+                    </div>
+                    <div class="row">
+                        <div class="col-md-4 mb-3"><label class="form-label">Kind</label>{{ form.kind }}</div>
+                        <div class="col-md-8 mb-3">
+                            <label class="form-label">Credit</label>{{ form.credit }}
+                            <div class="form-text">Who sings or plays it. Shown under the title.</div>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Audio file (R2)</label>{{ form.audio_file }}{{ form.audio_file.errors }}
+                            <div class="form-text">Its size is recorded for "Download all".</div>
+                        </div>
+                        <div class="col-md-6 mb-3"><label class="form-label">or external audio URL</label>{{ form.audio_url }}{{ form.audio_url.errors }}</div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-4 mb-3"><label class="form-label">Length (seconds)</label>{{ form.duration_seconds }}</div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">File size (bytes)</label>{{ form.file_size_bytes }}
+                            <div class="form-text">{{ form.file_size_bytes.help_text }}</div>
+                        </div>
+                        <div class="col-md-4 mb-3"><label class="form-label">Cover image</label>{{ form.cover }}</div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Words</label>{{ form.words }}
+                            <div class="form-text">{{ form.words.help_text }}</div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Meaning</label>{{ form.meaning }}
+                            <div class="form-text">{{ form.meaning.help_text }}</div>
+                        </div>
+                    </div>
+                    <div class="row align-items-end">
+                        <div class="col-md-3 mb-3"><label class="form-label">Language</label>{{ form.language }}</div>
+                        <div class="col-md-3 mb-3"><label class="form-label">Audience</label>{{ form.audience }}</div>
+                        <div class="col-md-3 mb-3"><label class="form-label">Order</label>{{ form.order }}</div>
+                        <div class="col-md-3 mb-3"><div class="form-check">{{ form.is_published }}<label class="form-check-label">Published (in the app)</label></div></div>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Save</button>
+                    <a href="{% url 'music:track_list' %}" class="btn btn-outline-secondary">Cancel</a>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

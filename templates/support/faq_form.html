@@ -1,0 +1,53 @@
+{% extends "layouts/dashboard.html" %}
+{% block title %}{% if object %}Edit question{% else %}Add question{% endif %} | JCF Management{% endblock %}
+{% block page_title %}{% if object %}Edit question{% else %}Add question{% endif %}{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'dashboard:analytics' %}">Dashboard</a></li>
+<li class="breadcrumb-item"><a href="{% url 'support:faq_list' %}">FAQ</a></li>
+<li class="breadcrumb-item active">{% if object %}Edit{% else %}Add{% endif %}</li>
+{% endblock %}
+{% block content %}
+<div class="row mt-3">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-body">
+                <form method="post">{% csrf_token %}
+                    <div class="row">
+                        <div class="col-md-3 mb-3">
+                            <label class="form-label">Language</label>
+                            {{ form.language }}
+                            {% if form.language.errors %}<div class="text-danger fs-12 mt-1">{{ form.language.errors.0 }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-5 mb-3">
+                            <label class="form-label">Category</label>
+                            {{ form.category }}
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Order</label>
+                            {{ form.order }}
+                            <div class="form-text">Lower numbers come first.</div>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Question <span class="text-danger">*</span></label>
+                        {{ form.question }}
+                        {% if form.question.errors %}<div class="text-danger fs-12 mt-1">{{ form.question.errors.0 }}</div>{% endif %}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Answer <span class="text-danger">*</span></label>
+                        {{ form.answer }}
+                        {% if form.answer.errors %}<div class="text-danger fs-12 mt-1">{{ form.answer.errors.0 }}</div>{% endif %}
+                        <div class="form-text">Plain text. Line breaks are kept.</div>
+                    </div>
+                    <div class="form-check mb-3">
+                        {{ form.is_published }}
+                        <label class="form-check-label" for="{{ form.is_published.id_for_label }}">Published in the app</label>
+                    </div>
+                    <button class="btn btn-primary">Save</button>
+                    <a href="{% url 'support:faq_list' %}" class="btn btn-light">Cancel</a>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

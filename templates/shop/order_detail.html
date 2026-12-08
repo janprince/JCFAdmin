@@ -1,0 +1,107 @@
+{% extends "layouts/dashboard.html" %}
+{% block title %}{{ order.reference }} | JCF Management{% endblock %}
+{% block page_title %}{{ order.reference }}{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'dashboard:analytics' %}">Dashboard</a></li>
+<li class="breadcrumb-item"><a href="{% url 'shop:order_list' %}">Shop orders</a></li>
+<li class="breadcrumb-item active">{{ order.reference }}</li>
+{% endblock %}
+{% block content %}
+<div class="row mt-3">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="card-title mb-0">{{ order.get_status_display }}</h5>
+                <span class="text-muted">{{ order.get_fulfilment_display }}</span>
+            </div>
+            <div class="card-body">
+                <table class="table mb-3">
+                    <tbody>
+                    {% for i in order.items.all %}
+                    <tr><td>{{ i.quantity }} ×</td><td>{{ i.title }}{% if i.variant_label %}, {{ i.variant_label }}{% endif %}{% if i.is_fresh %} <span class="badge bg-success-subtle text-success">Fresh</span>{% endif %}</td><td class="text-end">{{ order.currency }} {{ i.line_total|floatformat:2 }}</td></tr>
+                    {% endfor %}
+                    <tr><td></td><td class="text-muted">Subtotal</td><td class="text-end">{{ order.currency }} {{ order.subtotal|floatformat:2 }}</td></tr>
+                    <tr><td></td><td class="text-muted">{% if order.fulfilment == 'delivery' %}Delivery · {{ order.delivery_zone.name }}{% else %}Pickup{% endif %}</td><td class="text-end">{{ order.currency }} {{ order.delivery_fee|floatformat:2 }}</td></tr>
+                    <tr class="fw-bold"><td></td><td>Total</td><td class="text-end">{{ order.currency }} {{ order.total|floatformat:2 }}</td></tr>
+                    </tbody>
+                </table>
+                {% if order.paid_at %}
+                <p class="mb-1"><strong>Paid</strong> {{ order.paid_at|date:"j M Y, H:i" }} · {{ order.channel }}{% if order.last4 %} ••• {{ order.last4 }}{% endif %} · {{ order.paystack_reference }}</p>
+                <p class="mb-1"><strong>Sales receipt</strong> {{ order.receipt_number }}</p>
+                {% else %}
+                <p class="text-muted mb-1">Not paid.{% if order.hold_active %} Stock held until {{ order.expires_at|date:"H:i" }}.{% endif %}</p>
+                {% endif %}
+                {% if order.refund_reason %}<p class="text-warning mb-1"><strong>Refund:</strong> {{ order.refund_reason }}{% if order.refund_note %} · {{ order.refund_note }}{% endif %}{% if order.refunded_at %} · refunded {{ order.refunded_at|date:"j M Y" }}{% endif %}</p>{% endif %}
+            </div>
+        </div>
+
+        {% if next_steps %}
+        <div class="card">
+            <div class="card-header"><h5 class="card-title mb-0">Next step</h5></div>
+            <div class="card-body">
+                <form method="post" action="{% url 'shop:order_status' order.pk %}" class="row g-2">
+                    {% csrf_token %}
+                    <div class="col-md-4">
+                        <select name="status" class="form-select" required>
+                            {% for value, label in next_steps %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-8"><input name="note" class="form-control" placeholder="Note (optional; required reason for a refund)"></div>
+                    {% if order.fulfilment == 'delivery' %}
+                    <div class="col-md-6"><input name="rider_name" class="form-control" placeholder="Rider’s first name (out for delivery)"></div>
+                    <div class="col-md-6"><input name="rider_phone" class="form-control" placeholder="Rider’s phone"></div>
+                    {% else %}
+                    <div class="col-md-4"><input name="code" class="form-control" inputmode="numeric" maxlength="4" placeholder="Pickup code (to hand over)"></div>
+                    {% endif %}
+                    <div class="col-12"><button class="btn btn-primary"><i class="ti ti-check me-1"></i>Save step</button></div>
+                </form>
+                <p class="text-muted small mt-2 mb-0">Customers see each step with its time in the app. Refunds are issued from the Paystack dashboard, then recorded here as Refunded (D-76).</p>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="card">
+            <div class="card-header"><h5 class="card-title mb-0">History</h5></div>
+            <div class="card-body p-0">
+                <table class="table mb-0">
+                    {% for e in order.events.all %}
+                    <tr><td>{{ e.created_at|date:"j M Y, H:i" }}</td><td>{{ e.get_status_display }}</td><td>{{ e.note }}</td><td class="text-muted">{% if e.by %}{{ e.by.email }}{% else %}{{ e.by_label }}{% endif %}</td></tr>
+                    {% endfor %}
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-body">
+                <h6>Customer</h6>
+                <p class="mb-1">{{ order.name }}{% if order.contact %} <span class="badge bg-primary-subtle text-primary">Member</span>{% else %} <span class="badge bg-secondary-subtle text-secondary">Guest</span>{% endif %}</p>
+                <p class="mb-1">{{ order.phone }}</p>
+                <p class="mb-3">{{ order.email }}</p>
+                {% if order.fulfilment == 'delivery' %}
+                <h6>Deliver to</h6>
+                <p class="mb-1">{{ order.address_line }}</p>
+                <p class="mb-1">{{ order.area }}, {{ order.region }}</p>
+                {% if order.landmark %}<p class="mb-1">Landmark: {{ order.landmark }}</p>{% endif %}
+                {% if order.ghanapost_gps %}<p class="mb-1">GhanaPost GPS: {{ order.ghanapost_gps }}</p>{% endif %}
+                {% if order.rider_name %}<p class="mb-1">Rider: {{ order.rider_name }} {{ order.rider_phone }}</p>{% endif %}
+                {% else %}
+                <h6>Pickup</h6>
+                <p class="mb-1">{{ order.pickup_centre }}</p>
+                {% if order.held_until %}<p class="mb-1">Held until {{ order.held_until|date:"D j M" }}</p>{% endif %}
+                {% if order.pickup_code %}<p class="mb-1 text-muted small">The customer has the 4-digit code; ask for it at the desk.</p>{% endif %}
+                {% endif %}
+                {% if order.expected_from %}<p class="mt-3 mb-0 text-muted">Expected {{ order.expected_from|date:"D j M" }}{% if order.expected_to != order.expected_from %} – {{ order.expected_to|date:"D j M" }}{% endif %}</p>{% endif %}
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-body">
+                <h6>Payment attempts</h6>
+                {% for p in order.payments.all %}
+                <p class="mb-1 small">{{ p.reference }} · {{ p.get_status_display }}{% if p.failure_status %} ({{ p.failure_status }}){% endif %}</p>
+                {% empty %}<p class="text-muted small mb-0">None yet.</p>{% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

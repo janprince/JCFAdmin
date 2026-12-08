@@ -1,0 +1,30 @@
+{% extends "layouts/dashboard.html" %}
+{% block title %}Membership card check | JCF Management{% endblock %}
+{% block page_title %}Membership card check{% endblock %}
+{% block content %}
+<div class="row justify-content-center mt-3">
+<div class="col-md-6">
+<div class="card">
+    <div class="card-body text-center">
+    {% if reason == 'invalid' %}
+        <h4 class="text-danger">Not a JCF membership card</h4>
+        <p class="text-muted">This code was not made by JCF.</p>
+    {% elif reason == 'revoked' %}
+        <h4 class="text-danger">This card code no longer works</h4>
+        <p class="text-muted">The member has a newer code, or the office stopped this one. Ask them to open the card in the app while online.</p>
+    {% else %}
+        {% if profile.photo %}<img src="{% url 'profiles:contact_photo' contact.pk %}" alt="Photo of {{ contact.full_name }}" style="width:140px;height:140px;object-fit:cover;border-radius:50%" class="mb-3">{% endif %}
+        <h3 class="mb-1">{{ contact.full_name }}</h3>
+        <p class="text-muted mb-2">{{ profile.membership_number|default:"No membership number yet" }}{% if contact.centre %} · {{ contact.centre.name }}{% endif %}</p>
+        <div class="mb-2">
+            {% if active %}<span class="badge bg-success fs-6">Active</span>{% else %}<span class="badge bg-danger fs-6">Not active</span>{% endif %}
+            {% if contact.is_member %}<span class="badge bg-primary-subtle text-primary">Member</span>{% endif %}
+            {% if contact.is_student %}<span class="badge bg-info-subtle text-info">Student</span>{% endif %}
+        </div>
+        <p class="text-muted small mb-0">Status checked just now.</p>
+    {% endif %}
+    </div>
+</div>
+</div>
+</div>
+{% endblock %}

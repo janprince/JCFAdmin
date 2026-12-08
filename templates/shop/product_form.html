@@ -1,0 +1,71 @@
+{% extends "layouts/dashboard.html" %}
+{% block title %}Product | JCF Management{% endblock %}
+{% block page_title %}{% if object %}Edit {{ object.title }}{% else %}Add product{% endif %}{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'dashboard:analytics' %}">Dashboard</a></li>
+<li class="breadcrumb-item"><a href="{% url 'shop:product_list' %}">Shop products</a></li>
+<li class="breadcrumb-item active">{% if object %}Edit{% else %}Add{% endif %}</li>
+{% endblock %}
+{% block content %}
+<form method="post" enctype="multipart/form-data">
+{% csrf_token %}
+<div class="card mt-3">
+    <div class="card-header"><h5 class="card-title mb-0">Product</h5></div>
+    <div class="card-body row">
+        {% for field in form %}
+        <div class="mb-3 {% if field.name == 'description' %}col-12{% else %}col-md-6{% endif %}">
+            {% if field.field.widget.input_type == "checkbox" %}
+            <div class="form-check">{{ field }} <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label></div>
+            {% else %}
+            <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}</label>{{ field }}
+            {% endif %}
+            {% if field.errors %}<div class="text-danger fs-12 mt-1">{{ field.errors.0 }}</div>{% endif %}
+            {% if field.help_text %}<small class="text-muted">{{ field.help_text }}</small>{% endif %}
+        </div>
+        {% endfor %}
+    </div>
+</div>
+<div class="card">
+    <div class="card-header"><h5 class="card-title mb-0">Sizes, prices and stock</h5></div>
+    <div class="card-body">
+        <p class="text-muted small">Prices include any tax (D-77). Stock is what can still be sold; unpaid orders hold stock for 30 minutes.</p>
+        {{ variants.management_form }}
+        {% if variants.non_form_errors %}<div class="text-danger">{{ variants.non_form_errors }}</div>{% endif %}
+        <table class="table">
+            <thead><tr><th>Size</th><th>Price (GHS)</th><th>Stock</th><th>SKU</th><th>Order</th><th>Sold</th><th>Remove</th></tr></thead>
+            <tbody>
+            {% for f in variants %}
+            <tr>{{ f.id }}
+                <td>{{ f.label }}{% if f.label.errors %}<div class="text-danger fs-12">{{ f.label.errors.0 }}</div>{% endif %}</td>
+                <td>{{ f.price }}{% if f.price.errors %}<div class="text-danger fs-12">{{ f.price.errors.0 }}</div>{% endif %}</td>
+                <td>{{ f.stock }}</td><td>{{ f.sku }}</td><td>{{ f.order }}</td><td>{{ f.is_active }}</td>
+                <td>{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+<div class="card">
+    <div class="card-header"><h5 class="card-title mb-0">Photos</h5></div>
+    <div class="card-body">
+        <p class="text-muted small">Square photos from the farm team (D-78). The first is the cover; captions show in the gallery.</p>
+        {{ images.management_form }}
+        <table class="table">
+            <thead><tr><th>Photo</th><th>Caption</th><th>Alt text</th><th>Order</th><th>Remove</th></tr></thead>
+            <tbody>
+            {% for f in images %}
+            <tr>{{ f.id }}
+                <td>{% if f.instance.image %}<img src="{{ f.instance.image.url }}" alt="" style="width:48px;height:48px;object-fit:cover" class="rounded me-2">{% endif %}{{ f.image }}</td>
+                <td>{{ f.caption }}</td><td>{{ f.alt_text }}</td><td>{{ f.order }}</td>
+                <td>{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+<button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy me-1"></i>Save</button>
+<a href="{% url 'shop:product_list' %}" class="btn btn-outline-secondary ms-1">Cancel</a>
+</form>
+{% endblock %}

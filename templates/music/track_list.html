@@ -1,0 +1,73 @@
+{% extends "layouts/dashboard.html" %}
+
+{% block title %}Music & chants | JCF Management{% endblock %}
+{% block page_title %}Music & chants{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'dashboard:analytics' %}">Dashboard</a></li>
+<li class="breadcrumb-item active">Music & chants</li>
+{% endblock %}
+
+{% block content %}
+<div class="row mt-3">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <h5 class="card-title mb-0">Tracks</h5>
+                <div class="d-flex gap-2">
+                    <a href="{% url 'music:playlist_list' %}" class="btn btn-soft-secondary btn-sm"><i class="ti ti-playlist me-1"></i> Playlists</a>
+                    <a href="{% url 'music:track_create' %}" class="btn btn-primary btn-sm"><i class="ti ti-plus me-1"></i> New Track</a>
+                </div>
+            </div>
+            <div class="card-body">
+                <p class="text-muted">The app's Music &amp; chants library: chants, songs, instrumentals and sleep audio. Each track's words and their meaning show under the chant player.</p>
+                <form method="get" class="row g-2 mb-3">
+                    <div class="col-md-4"><input type="search" name="q" value="{{ search_query }}" class="form-control" placeholder="Search title or credit"></div>
+                    <div class="col-md-3">
+                        <select name="kind" class="form-select" onchange="this.form.submit()">
+                            <option value="">All kinds</option>
+                            {% for value, label in kinds %}<option value="{{ value }}" {% if value == current_kind %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-auto"><button class="btn btn-outline-secondary">Filter</button></div>
+                </form>
+                <div class="table-responsive">
+                    <table class="table table-hover table-centered mb-0">
+                        <thead class="bg-light bg-opacity-50">
+                            <tr>
+                                <th>Title</th><th>Kind</th><th>Credit</th><th>Length</th>
+                                <th>Size</th><th>Audience</th><th>Order</th><th>Status</th>
+                                <th class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for track in tracks %}
+                            <tr>
+                                <td><strong>{{ track.title }}</strong>{% if not track.words %} <span class="badge bg-warning-subtle text-warning">No words</span>{% endif %}</td>
+                                <td>{{ track.get_kind_display }}</td>
+                                <td>{{ track.credit|default:"—" }}</td>
+                                <td>{% if track.duration_seconds %}{{ track.duration_seconds }} s{% else %}—{% endif %}</td>
+                                <td>{% if track.file_size_bytes %}{{ track.file_size_bytes|filesizeformat }}{% else %}—{% endif %}</td>
+                                <td>{{ track.get_audience_display }}</td>
+                                <td>{{ track.order }}</td>
+                                <td>{% if track.is_published %}<span class="badge bg-success">Live in app</span>{% else %}<span class="badge bg-secondary">Hidden</span>{% endif %}</td>
+                                <td class="text-end"><a href="{% url 'music:track_update' track.pk %}" class="btn btn-sm btn-soft-secondary">Edit</a></td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="9" class="text-center text-muted py-4">No tracks yet.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% if is_paginated %}
+                <nav class="mt-3"><ul class="pagination pagination-sm mb-0">
+                    {% if page_obj.has_previous %}<li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&kind={{ current_kind }}&q={{ search_query }}">Previous</a></li>{% endif %}
+                    <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span></li>
+                    {% if page_obj.has_next %}<li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&kind={{ current_kind }}&q={{ search_query }}">Next</a></li>{% endif %}
+                </ul></nav>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,62 @@
+{% extends "layouts/dashboard.html" %}
+{% block title %}Shop orders | JCF Management{% endblock %}
+{% block page_title %}JCF Organic orders{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'dashboard:analytics' %}">Dashboard</a></li>
+<li class="breadcrumb-item active">Shop orders</li>
+{% endblock %}
+{% block content %}
+{% include "shop/_nav.html" with nav='orders' %}
+{% if refunds_count %}
+<div class="alert alert-warning mt-3 mb-0"><i class="ti ti-alert-triangle me-1"></i>{{ refunds_count }} refund{{ refunds_count|pluralize }} owed. <a href="{% url 'shop:refunds' %}">See refunds due</a>.</div>
+{% endif %}
+<div class="card mt-3">
+    <div class="card-header">
+        <form method="get" class="row g-2 align-items-center">
+            <div class="col-md-4"><input type="search" name="q" value="{{ search_query }}" class="form-control" placeholder="Order, name, phone or email"></div>
+            <div class="col-md-3">
+                <select name="status" class="form-select">
+                    <option value="open" {% if selected_status == 'open' %}selected{% endif %}>To fulfil (paid to out for delivery)</option>
+                    <option value="all" {% if selected_status == 'all' %}selected{% endif %}>All</option>
+                    {% for value, label in statuses %}<option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3">
+                <select name="fulfilment" class="form-select">
+                    <option value="">Delivery and pickup</option>
+                    <option value="delivery" {% if selected_fulfilment == 'delivery' %}selected{% endif %}>Delivery</option>
+                    <option value="pickup" {% if selected_fulfilment == 'pickup' %}selected{% endif %}>Centre pickup</option>
+                </select>
+            </div>
+            <div class="col-md-2"><button class="btn btn-primary w-100">Filter</button></div>
+        </form>
+    </div>
+    <div class="card-body p-0">
+        <table class="table table-hover mb-0">
+            <thead class="bg-light bg-opacity-50"><tr><th>Order</th><th>Customer</th><th>How</th><th>Items</th><th>Total</th><th>Status</th><th>Placed</th></tr></thead>
+            <tbody>
+            {% for o in orders %}
+            <tr>
+                <td><a href="{% url 'shop:order_detail' o.pk %}" class="fw-semibold">{{ o.reference }}</a></td>
+                <td>{{ o.name }}<br><small class="text-muted">{{ o.phone }}</small></td>
+                <td>{% if o.fulfilment == 'pickup' %}Pickup · {{ o.pickup_centre }}{% else %}Delivery · {{ o.area }}{% endif %}</td>
+                <td>{{ o.items.all|length }}</td>
+                <td>{{ o.currency }} {{ o.total|floatformat:2 }}</td>
+                <td><span class="badge bg-info-subtle text-info">{{ o.get_status_display }}</span></td>
+                <td>{{ o.created_at|date:"j M Y, H:i" }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="7" class="text-center text-muted py-3">No orders here.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if is_paginated %}
+    <div class="card-footer">
+        {% if page_obj.has_previous %}<a class="btn btn-sm btn-light" href="?page={{ page_obj.previous_page_number }}&status={{ selected_status }}&q={{ search_query }}">Previous</a>{% endif %}
+        <span class="mx-2 text-muted">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+        {% if page_obj.has_next %}<a class="btn btn-sm btn-light" href="?page={{ page_obj.next_page_number }}&status={{ selected_status }}&q={{ search_query }}">Next</a>{% endif %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

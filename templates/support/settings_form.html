@@ -1,0 +1,32 @@
+{% extends "layouts/dashboard.html" %}
+{% block title %}Support settings | JCF Management{% endblock %}
+{% block page_title %}Support settings{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'dashboard:analytics' %}">Dashboard</a></li>
+<li class="breadcrumb-item active">Support settings</li>
+{% endblock %}
+{% block content %}
+<div class="row mt-3">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-body">
+                <p class="text-muted">How members reach the office from the app's Contact &amp; support screen, and the links on About (D-324). A blank channel is hidden in the app.</p>
+                <form method="post">{% csrf_token %}
+                    {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors.0 }}</div>{% endif %}
+                    <div class="row">
+                        {% for field in form %}
+                        <div class="{% if field.name == 'social_text' %}col-12{% else %}col-md-6{% endif %} mb-3">
+                            <label class="form-label">{{ field.label }}</label>
+                            {{ field }}
+                            {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+                            {% if field.errors %}<div class="text-danger fs-12 mt-1">{{ field.errors.0 }}</div>{% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <button class="btn btn-primary">Save</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "layouts/dashboard.html" %}
+
+{% block title %}Delete | JCF Management{% endblock %}
+{% block page_title %}Delete {{ object }}{% endblock %}
+
+{% block content %}
+<div class="row mt-3">
+    <div class="col-xl-6">
+        <div class="card">
+            <div class="card-body">
+                <p>Delete <strong>{{ object }}</strong>? It disappears from the app straight away.</p>
+                <form method="post">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-danger">Delete</button>
+                    <a href="{{ request.META.HTTP_REFERER|default:'/' }}" class="btn btn-outline-secondary">Cancel</a>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

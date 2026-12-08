@@ -1,0 +1,49 @@
+{% extends "layouts/dashboard.html" %}
+
+{% block title %}{% if object %}Edit{% else %}New{% endif %} Media Kit Item | JCF Management{% endblock %}
+{% block page_title %}{% if object %}Edit Media Kit Item{% else %}New Media Kit Item{% endif %}{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'dashboard:analytics' %}">Dashboard</a></li>
+<li class="breadcrumb-item"><a href="{% url 'media_library:mediakit_list' %}">Media kit</a></li>
+<li class="breadcrumb-item active">{% if object %}Edit{% else %}New{% endif %}</li>
+{% endblock %}
+
+{% block content %}
+<div class="row mt-3">
+    <div class="col-xl-8">
+        <div class="card">
+            <div class="card-body">
+                <form method="post" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors.0 }}</div>{% endif %}
+                    <div class="row">
+                        <div class="col-md-8 mb-3">
+                            <label class="form-label">Title <span class="text-danger">*</span></label>
+                            {{ form.title }}{{ form.title.errors }}
+                        </div>
+                        <div class="col-md-4 mb-3"><label class="form-label">Kind</label>{{ form.kind }}</div>
+                    </div>
+                    <div class="mb-3"><label class="form-label">Description</label>{{ form.description }}</div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">File <span class="text-danger">*</span></label>{{ form.file }}{{ form.file.errors }}
+                            <div class="form-text">Its size is recorded for the app.{% if object.size_bytes %} Current: {{ object.size_bytes|filesizeformat }}.{% endif %}</div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Thumbnail</label>{{ form.thumbnail }}{{ form.thumbnail.errors }}
+                            <div class="form-text">{{ form.thumbnail.help_text }}</div>
+                        </div>
+                    </div>
+                    <div class="row align-items-end">
+                        <div class="col-md-6 mb-3"><label class="form-label">Order</label>{{ form.order }}</div>
+                        <div class="col-md-6 mb-3"><div class="form-check">{{ form.is_published }}<label class="form-check-label">Published (in the app)</label></div></div>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Save</button>
+                    <a href="{% url 'media_library:mediakit_list' %}" class="btn btn-outline-secondary">Cancel</a>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

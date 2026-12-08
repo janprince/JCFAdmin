@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     'accounts',
     'members',
     'consultations',
+    'guidance',
 'staff_mgmt',
     'teachings',
     'dashboard',
@@ -47,8 +48,13 @@ INSTALLED_APPS = [
     'engagement',
     'groups',
     'practices',
+    'music',
+    'media_library',
     'activities',
     'studies',
+    'shop',
+    'profiles',
+    'support',
     # Mobile app API
     'mobile_api',
     # Innerspace student platform (separate, Prisma-owned database)
@@ -191,16 +197,44 @@ else:
             },
         }
 
+# Profile photos (design 20, D-81, D-316). NEVER the public media bucket:
+# a private R2 bucket (no public domain), or — for development and tests
+# only — a folder no URL serves. With neither, photo uploads are off.
+CLOUDFLARE_R2_ACCESS_KEY_ID = env('CLOUDFLARE_R2_ACCESS_KEY_ID', default='')
+CLOUDFLARE_R2_SECRET_ACCESS_KEY = env('CLOUDFLARE_R2_SECRET_ACCESS_KEY', default='')
+CLOUDFLARE_R2_ENDPOINT = env('CLOUDFLARE_R2_ENDPOINT', default='')
+PROFILE_PHOTO_BUCKET = env('PROFILE_PHOTO_BUCKET', default='')
+PROFILE_PHOTOS_LOCAL = env.bool('PROFILE_PHOTOS_LOCAL', default=DEBUG)
+PROFILE_PHOTOS_ROOT = BASE_DIR / 'private_media'
+
 LOGIN_URL = '/login/'
 LOGIN_REDIRECT_URL = '/dashboard/'
 LOGOUT_REDIRECT_URL = '/login/'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
+# Consultations & guidance (designs 11–12, D-34, D-261, D-270).
+CONSULTATION_CONFIRM_DAYS = env.int('CONSULTATION_CONFIRM_DAYS', default=2)
+CONSULTATION_OFFICE_PHONE = env('CONSULTATION_OFFICE_PHONE', default='')
+GUIDANCE_REPLY_DAYS = env.int('GUIDANCE_REPLY_DAYS', default=14)
+
 PHONENUMBER_DEFAULT_REGION = 'GH'
 
 # Canonical public site, used to build share links for app content.
 PUBLIC_SITE_URL = env('PUBLIC_SITE_URL', default='https://www.jancosmicfoundation.org')
+
+# The student path a locked teaching points to (Learn design 5.2, 5.13).
+# Open decision D-130: name and page are server values so they can change
+# without an app release.
+STUDENT_PATH_NAME = env('STUDENT_PATH_NAME', default='InnerSpace path')
+STUDENT_PATH_URL = env('STUDENT_PATH_URL', default=f'{PUBLIC_SITE_URL}/innerspace')
+
+# Certificates (Practice design 6.19–6.22, D-169). The QR code on every
+# certificate encodes CERTIFICATE_VERIFY_BASE_URL + the certificate ID.
+# JCFAdmin serves a public page at /verify/<id>/ itself; point this at
+# https://<api host>/verify/ until the website's /verify page exists.
+CERTIFICATE_VERIFY_BASE_URL = env(
+    'CERTIFICATE_VERIFY_BASE_URL', default=f'{PUBLIC_SITE_URL}/verify/')
 
 # Email (Google SMTP by default; override with console backend in dev)
 EMAIL_BACKEND = env('EMAIL_BACKEND', default='django.core.mail.backends.smtp.EmailBackend')
@@ -223,6 +257,12 @@ REST_FRAMEWORK = {
         # Anti-enumeration: request-code reveals whether a contact exists
         # (the designed UX), so lookups are tightly limited per IP.
         'request_code': '10/min',
+        # Certificate IDs are sequential, so public lookups are limited
+        # per IP to make walking the numbers slow (D-169, D-193).
+        'certificate_verify': '30/min',
+        # Report a problem is open to guests (D-325); FAQ votes likewise.
+        'problem_report': '10/hour',
+        'faq_helpful': '60/hour',
     },
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.AllowAny',
@@ -244,6 +284,10 @@ PAYSTACK_SECRET_KEY = env('PAYSTACK_SECRET_KEY', default='')
 # Public key is safe to ship to clients; served to the app at runtime so it can
 # rotate without an app release.
 PAYSTACK_PUBLIC_KEY = env('PAYSTACK_PUBLIC_KEY', default='')
+# Paystack's callback_url for the app's in-app checkout (7.18). The app's web
+# view closes when it reaches it. Blank = this server's
+# /api/mobile/v1/payments/return/ (built from the request's host).
+PAYMENT_RETURN_URL = env('PAYMENT_RETURN_URL', default='')
 
 
 # --- Mobile app bootstrap -------------------------------------------------
@@ -254,3 +298,10 @@ MOBILE_MAINTENANCE_TITLE = env('MOBILE_MAINTENANCE_TITLE', default='')
 MOBILE_MAINTENANCE_MESSAGE = env('MOBILE_MAINTENANCE_MESSAGE', default='')
 MOBILE_MAINTENANCE_ALLOW_OFFLINE = env.bool(
     'MOBILE_MAINTENANCE_ALLOW_OFFLINE', default=True)
+# When the app is expected back, as an ISO 8601 datetime (e.g.
+# 2026-12-04T14:30:00Z). Shown on the maintenance screen; optional.
+MOBILE_MAINTENANCE_UNTIL = env('MOBILE_MAINTENANCE_UNTIL', default='')
+
+# Sign-in is by email only (owner decision, Dec 2026). Set to True to accept
+# phone numbers again (SMS codes via Arkesel); the code path is kept.
+MOBILE_PHONE_SIGNIN = env.bool('MOBILE_PHONE_SIGNIN', default=False)
