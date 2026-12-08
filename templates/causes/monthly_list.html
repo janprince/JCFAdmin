@@ -1,0 +1,90 @@
+{% extends "layouts/dashboard.html" %}
+
+{% block title %}Monthly partners | JCF Management{% endblock %}
+{% block page_title %}Monthly partners{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'dashboard:analytics' %}">Dashboard</a></li>
+<li class="breadcrumb-item"><a href="{% url 'causes:donation_list' %}">Donations</a></li>
+<li class="breadcrumb-item active">Monthly partners</li>
+{% endblock %}
+
+{% block content %}
+<div class="row mt-3">
+    <div class="col-md-3"><div class="card"><div class="card-body">
+        <p class="text-muted mb-1">Active</p><h3 class="mb-0">{{ active_count }}</h3>
+    </div></div></div>
+    <div class="col-md-3"><div class="card"><div class="card-body">
+        <p class="text-muted mb-1">Paused</p><h3 class="mb-0">{{ paused_count }}</h3>
+    </div></div></div>
+    <div class="col-md-3"><div class="card"><div class="card-body">
+        <p class="text-muted mb-1">Each month (active)</p><h3 class="mb-0">GHS {{ monthly_total|floatformat:2 }}</h3>
+    </div></div></div>
+    <div class="col-md-3"><div class="card"><div class="card-body">
+        <p class="text-muted mb-1">Card failed recently</p><h3 class="mb-0">{{ failing_count }}</h3>
+    </div></div></div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <form method="get" class="row g-2 align-items-center">
+            <div class="col-md-4"><input type="text" name="q" value="{{ search_query }}" class="form-control" placeholder="Search by member"></div>
+            <div class="col-md-3">
+                <select name="status" class="form-select">
+                    <option value="">Running and ended</option>
+                    {% for value, label in status_choices %}
+                    <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                    <option value="all" {% if selected_status == "all" %}selected{% endif %}>Everything (incl. never started)</option>
+                </select>
+            </div>
+            <div class="col-md-2 form-check ms-2">
+                <input type="checkbox" class="form-check-input" name="failed" id="failed" value="1" {% if request.GET.failed %}checked{% endif %}>
+                <label class="form-check-label" for="failed">Card failed</label>
+            </div>
+            <div class="col-md-2"><button class="btn btn-primary">Filter</button></div>
+        </form>
+    </div>
+    <div class="card-body">
+        <p class="text-muted small">Members change, pause or cancel their own partnership in the app (card only, D-66). Each monthly gift is recorded in Donations with its receipt.</p>
+        <div class="table-responsive">
+            <table class="table table-hover table-centered mb-0">
+                <thead class="bg-light bg-opacity-50">
+                    <tr><th>Member</th><th>Amount</th><th>Goes to</th><th>Day</th><th>Status</th><th>Next gift</th><th>Card</th><th>Problems</th></tr>
+                </thead>
+                <tbody>
+                    {% for g in gifts %}
+                    <tr>
+                        <td><span class="fw-semibold">{{ g.contact.full_name }}</span><br><small class="text-muted">{{ g.contact.email }}</small></td>
+                        <td>{{ g.currency }} {{ g.amount|floatformat:2 }}{% if g.plan %}<br><small class="text-muted">{{ g.plan.name }}</small>{% endif %}</td>
+                        <td>{% if g.cause %}{{ g.cause.title }}{% else %}<span class="text-muted">Where it&rsquo;s needed most</span>{% endif %}</td>
+                        <td>{{ g.day_of_month }}</td>
+                        <td>
+                            {% if g.status == "active" %}<span class="badge bg-success-subtle text-success">Active</span>
+                            {% elif g.status == "paused" %}<span class="badge bg-warning-subtle text-warning">Paused until {{ g.paused_until|date:"d M Y" }}</span>
+                            {% elif g.status == "pending" %}<span class="badge bg-info-subtle text-info">Waiting for first gift</span>
+                            {% else %}<span class="badge bg-secondary-subtle text-secondary">Cancelled{% if g.cancel_reason %} ({{ g.cancel_reason }}){% endif %}</span>{% endif %}
+                        </td>
+                        <td>{{ g.next_charge_date|date:"d M Y"|default:"—" }}</td>
+                        <td>{% if g.card_last4 %}{{ g.card_brand|default:"Card" }} ••• {{ g.card_last4 }}{% else %}—{% endif %}</td>
+                        <td>
+                            {% if g.failed_count %}<span class="text-danger">{{ g.failed_count }} failed, last {{ g.last_failed_at|date:"d M" }}</span>{% endif %}
+                            {% if g.setup_error %}<span class="text-danger">{{ g.setup_error }}</span>{% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="8" class="text-center text-muted py-3">No monthly partners yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if is_paginated %}
+        <div class="mt-3">
+            {% if page_obj.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="?page={{ page_obj.previous_page_number }}&status={{ selected_status }}&q={{ search_query }}">Previous</a>{% endif %}
+            <span class="mx-2">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+            {% if page_obj.has_next %}<a class="btn btn-sm btn-outline-secondary" href="?page={{ page_obj.next_page_number }}&status={{ selected_status }}&q={{ search_query }}">Next</a>{% endif %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

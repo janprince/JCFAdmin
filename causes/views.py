@@ -4,8 +4,14 @@ from django.db.models import Sum
 from django.urls import reverse_lazy
 from django.views.generic import ListView, CreateView, UpdateView, DetailView, DeleteView
 
-from .forms import CauseForm, DonationForm
-from .models import Cause, Donation, CauseCategory
+from django.shortcuts import get_object_or_404, redirect
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+from django.contrib.auth.decorators import login_required
+
+from . import receipts
+from .forms import CauseForm, CauseUpdateForm, DonationForm, GivingPlanForm
+from .models import Cause, CauseUpdate, Donation, CauseCategory, GivingPlan, MonthlyGift
 
 
 # ---------------------------------------------------------------------------
@@ -80,7 +86,36 @@ class CauseDetailView(LoginRequiredMixin, DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['donations'] = self.object.donations.all().order_by('-donated_at')
+        context['updates'] = self.object.updates.all()
+        context['update_form'] = CauseUpdateForm(initial={'posted_at': timezone.localtime().strftime('%Y-%m-%dT%H:%M')})
+        context['monthly_partners'] = self.object.monthly_gifts.filter(
+            status__in=[MonthlyGift.Status.ACTIVE, MonthlyGift.Status.PAUSED]).count()
         return context
+
+
+@login_required
+@require_POST
+def cause_update_add(request, pk):
+    """Post a progress note shown as the cause's "Latest update" (18.3)."""
+    cause = get_object_or_404(Cause, pk=pk)
+    form = CauseUpdateForm(request.POST)
+    if form.is_valid():
+        update = form.save(commit=False)
+        update.cause = cause
+        update.save()
+        messages.success(request, 'Update posted.')
+    else:
+        messages.warning(request, 'The update needs some text and a date.')
+    return redirect('causes:cause_detail', pk=pk)
+
+
+@login_required
+@require_POST
+def cause_update_delete(request, pk, update_pk):
+    update = get_object_or_404(CauseUpdate, pk=update_pk, cause_id=pk)
+    update.delete()
+    messages.success(request, 'Update removed.')
+    return redirect('causes:cause_detail', pk=pk)
 
 
 class CauseDeleteView(LoginRequiredMixin, DeleteView):
@@ -153,7 +188,9 @@ class DonationCreateView(LoginRequiredMixin, CreateView):
 
     def form_valid(self, form):
         messages.success(self.request, 'Donation recorded successfully.')
-        return super().form_valid(form)
+        response = super().form_valid(form)
+        receipts.issue_number(self.object)
+        return response
 
     def form_invalid(self, form):
         messages.warning(self.request, 'Please correct the errors below.')
@@ -168,7 +205,9 @@ class DonationUpdateView(LoginRequiredMixin, UpdateView):
 
     def form_valid(self, form):
         messages.success(self.request, 'Donation updated successfully.')
-        return super().form_valid(form)
+        response = super().form_valid(form)
+        receipts.issue_number(self.object)
+        return response
 
 
 class DonationDeleteView(LoginRequiredMixin, DeleteView):
@@ -177,4 +216,75 @@ class DonationDeleteView(LoginRequiredMixin, DeleteView):
 
     def form_valid(self, form):
         messages.success(self.request, 'Donation deleted.')
+        return super().form_valid(form)
+
+
+# ---------------------------------------------------------------------------
+# Monthly partnerships and plans (section 18)
+# ---------------------------------------------------------------------------
+
+class MonthlyGiftListView(LoginRequiredMixin, ListView):
+    """Every monthly partnership: who, how much, where, the next gift and
+    failures to follow up. Members change or stop their own in the app;
+    Paystack holds the cards."""
+
+    model = MonthlyGift
+    template_name = 'causes/monthly_list.html'
+    context_object_name = 'gifts'
+    paginate_by = 50
+
+    def get_queryset(self):
+        qs = MonthlyGift.objects.select_related('contact', 'cause', 'plan').order_by('-created_at')
+        status = self.request.GET.get('status')
+        if status in MonthlyGift.Status.values:
+            qs = qs.filter(status=status)
+        elif status != 'all':
+            qs = qs.exclude(status=MonthlyGift.Status.CANCELLED, cancel_reason='not_started')
+        q = self.request.GET.get('q')
+        if q:
+            qs = qs.filter(contact__full_name__icontains=q)
+        if self.request.GET.get('failed'):
+            qs = qs.filter(failed_count__gt=0)
+        return qs
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        running = MonthlyGift.objects.filter(status__in=[MonthlyGift.Status.ACTIVE, MonthlyGift.Status.PAUSED])
+        context.update({
+            'selected_status': self.request.GET.get('status', ''),
+            'search_query': self.request.GET.get('q', ''),
+            'status_choices': MonthlyGift.Status.choices,
+            'active_count': running.filter(status=MonthlyGift.Status.ACTIVE).count(),
+            'paused_count': running.filter(status=MonthlyGift.Status.PAUSED).count(),
+            'monthly_total': running.filter(status=MonthlyGift.Status.ACTIVE).aggregate(t=Sum('amount'))['t'] or 0,
+            'failing_count': running.filter(failed_count__gt=0).count(),
+        })
+        return context
+
+
+class GivingPlanListView(LoginRequiredMixin, ListView):
+    model = GivingPlan
+    template_name = 'causes/plan_list.html'
+    context_object_name = 'plans'
+
+
+class GivingPlanCreateView(LoginRequiredMixin, CreateView):
+    model = GivingPlan
+    form_class = GivingPlanForm
+    template_name = 'causes/plan_form.html'
+    success_url = reverse_lazy('causes:plan_list')
+
+    def form_valid(self, form):
+        messages.success(self.request, 'Plan saved. The app shows it at once.')
+        return super().form_valid(form)
+
+
+class GivingPlanUpdateView(LoginRequiredMixin, UpdateView):
+    model = GivingPlan
+    form_class = GivingPlanForm
+    template_name = 'causes/plan_form.html'
+    success_url = reverse_lazy('causes:plan_list')
+
+    def form_valid(self, form):
+        messages.success(self.request, 'Plan saved. Existing partners keep the amount they chose.')
         return super().form_valid(form)
