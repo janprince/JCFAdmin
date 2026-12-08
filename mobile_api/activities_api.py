@@ -443,10 +443,11 @@ def programme_entry_json(entry, now, *, contact=None,
 
 
 def entry_json(entry, now, **kwargs):
+    reminded_program_ids = kwargs.pop('reminded_program_ids', ())
     if isinstance(entry, recurrence.ProgrammeEntry):
         return programme_entry_json(
             entry, now, contact=kwargs.get('contact'),
-            reminded_program_ids=kwargs.get('reminded_program_ids', ()))
+            reminded_program_ids=reminded_program_ids)
     return activity_json(entry.activity, now, starts_at=entry.starts_at,
                          ends_at=entry.ends_at, **kwargs)
 

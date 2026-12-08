@@ -28,6 +28,8 @@ class TeachingsDashboardTests(APITestCase):
         self.client.post(reverse('teachings:series_create'), {
             'title': 'InnerSpace Level 1', 'description': 'The first steps.',
             'order': 0, 'is_published': 'on', 'category': 'other',
+            'modules-TOTAL_FORMS': '0', 'modules-INITIAL_FORMS': '0',
+            'modules-MIN_NUM_FORMS': '0', 'modules-MAX_NUM_FORMS': '1000',
         })
         series = TeachingSeries.objects.get()
         res = self.client.post(reverse('teachings:teaching_create'), {
@@ -126,6 +128,8 @@ class LearnAuthoringTests(APITestCase):
         for title in ('First Steps', 'Second Steps'):
             self.client.post(reverse('teachings:series_create'), {
                 'title': title, 'order': 0, 'is_published': 'on', 'category': 'other',
+            'modules-TOTAL_FORMS': '0', 'modules-INITIAL_FORMS': '0',
+            'modules-MIN_NUM_FORMS': '0', 'modules-MAX_NUM_FORMS': '1000',
                 'start_here': 'on'})
         flagged = list(TeachingSeries.objects.filter(start_here=True)
                        .values_list('title', flat=True))
