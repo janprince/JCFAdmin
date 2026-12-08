@@ -1,0 +1,110 @@
+{% extends "layouts/dashboard.html" %}
+
+{% block title %}{{ activity.title }} · Q&amp;A | JCF Management{% endblock %}
+{% block page_title %}Q&amp;A &amp; attendance{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'dashboard:analytics' %}">Dashboard</a></li>
+<li class="breadcrumb-item"><a href="{% url 'activities:activity_list' %}">Activities</a></li>
+<li class="breadcrumb-item active">{{ activity.title }}</li>
+{% endblock %}
+
+{% block content %}
+<div class="row mt-3">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                    <h5 class="mb-1">{{ activity.title }}</h5>
+                    <p class="text-muted mb-0">
+                        {{ activity.starts_at|date:"D, d M Y · H:i" }} · {{ activity.duration_minutes }} min ·
+                        {% if in_app %}JCF Live (in the app){% else %}{{ platform|default:"Online" }}{% endif %} ·
+                        {{ activity.get_audience_display }}
+                    </p>
+                </div>
+                <div class="d-flex gap-2">
+                    <span class="badge bg-primary-subtle text-primary fs-6">{{ rsvp_counts.going }} going</span>
+                    <span class="badge bg-info-subtle text-info fs-6">{{ rsvp_counts.maybe }} maybe</span>
+                    <span class="badge bg-secondary-subtle text-secondary fs-6">{{ rsvp_counts.not_going }} can't</span>
+                    <span class="badge bg-success-subtle text-success fs-6">{{ attended_count }} attended</span>
+                    <a href="{% url 'activities:activity_update' activity.pk %}" class="btn btn-sm btn-soft-secondary">Edit session</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if not activity.questions_enabled %}
+<div class="alert alert-info">Questions are not open for this session. Tick “Questions open” on the session to let members send them.</div>
+{% endif %}
+
+<div class="row">
+    <div class="col-xl-8">
+        <div class="card">
+            <div class="card-header"><h5 class="card-title mb-0">Waiting for review ({{ pending|length }})</h5></div>
+            <div class="card-body">
+                <p class="text-muted small">Nothing here is visible to other members until it is approved. Anonymous questions show the asker’s name to you only.</p>
+                {% for q in pending %}{% include "activities/_session_question.html" %}{% empty %}<p class="text-muted mb-0">No questions waiting.</p>{% endfor %}
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-header"><h5 class="card-title mb-0">In the queue ({{ approved|length }})</h5></div>
+            <div class="card-body">
+                {% for q in approved %}{% include "activities/_session_question.html" %}{% empty %}<p class="text-muted mb-0">The queue is empty.</p>{% endfor %}
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-header"><h5 class="card-title mb-0">Answered ({{ answered|length }})</h5></div>
+            <div class="card-body">
+                {% for q in answered %}{% include "activities/_session_question.html" %}{% empty %}<p class="text-muted mb-0">None answered yet.</p>{% endfor %}
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-header"><h5 class="card-title mb-0">Not shown ({{ hidden|length }})</h5></div>
+            <div class="card-body">
+                {% for q in hidden %}{% include "activities/_session_question.html" %}{% empty %}<p class="text-muted mb-0">Nothing hidden.</p>{% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-xl-4">
+        <div class="card">
+            <div class="card-header"><h5 class="card-title mb-0">RSVPs &amp; attendance</h5></div>
+            <div class="card-body">
+                <p class="text-muted small">{% if in_app %}JCF Live records attendance by itself.{% else %}Members confirm their own attendance. Your mark here wins over theirs.{% endif %}</p>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead><tr><th>Member</th><th>RSVP</th><th>Attended</th><th></th></tr></thead>
+                        <tbody>
+                        {% for row in people %}
+                            <tr>
+                                <td>{{ row.contact.full_name }}</td>
+                                <td>{{ row.rsvp|default:"—" }}</td>
+                                <td>
+                                    {% if row.record.host_marked is not None %}
+                                        {% if row.record.host_marked %}<span class="badge bg-success">Yes · host</span>{% else %}<span class="badge bg-secondary">No · host</span>{% endif %}
+                                    {% elif row.record.self_confirmed is not None %}
+                                        {% if row.record.self_confirmed %}<span class="badge bg-success-subtle text-success">Yes · self</span>{% else %}<span class="badge bg-secondary-subtle text-secondary">No · self</span>{% endif %}
+                                    {% else %}—{% endif %}
+                                    {% if row.record.opened_at %}<br><small class="text-muted">Opened {{ row.record.opened_at|time:"H:i" }}</small>{% endif %}
+                                </td>
+                                <td class="text-end text-nowrap">
+                                    <form method="post" action="{% url 'activities:session_mark_attendance' activity.pk row.contact.pk %}" class="d-inline">
+                                        {% csrf_token %}
+                                        <button name="mark" value="attended" class="btn btn-sm btn-soft-success" title="Attended"><i class="ti ti-check"></i></button>
+                                        <button name="mark" value="absent" class="btn btn-sm btn-soft-secondary" title="Absent"><i class="ti ti-x"></i></button>
+                                        {% if row.record.host_marked is not None %}<button name="mark" value="clear" class="btn btn-sm btn-link" title="Clear your mark">Clear</button>{% endif %}
+                                    </form>
+                                </td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="4" class="text-muted">No RSVPs yet.</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -24,15 +24,20 @@
                         {% else %}<span class="badge bg-secondary">Draft</span>{% endif %}
                     </li>
                     <li class="mb-1"><strong>Audience:</strong> {{ program.get_audience_display }}</li>
+                    <li class="mb-1"><strong>Type:</strong> {{ program.get_program_type_display }}{% if program.is_online %} · Online{% endif %}{% if program.is_featured %} · <span class="badge bg-warning-subtle text-warning">Featured</span>{% endif %}</li>
+                    <li class="mb-1"><strong>Centre:</strong> {{ program.centre.name|default:"Foundation-wide" }}</li>
                     <li class="mb-1"><strong>Dates:</strong>
                         {% if program.starts_on %}{{ program.starts_on|date:"j M" }} – {{ program.ends_on|date:"j M Y" }}{% else %}—{% endif %}</li>
-                    <li class="mb-1"><strong>Venue:</strong> {{ program.venue|default:"—" }}</li>
+                    <li class="mb-1"><strong>Venue:</strong> {{ program.venue|default:"—" }}{% if program.venue_address %}<br><small class="text-muted">{{ program.venue_address }}</small>{% endif %}</li>
                     <li class="mb-1"><strong>Payment:</strong>
                         {% if program.requires_payment %}Required ({{ program.currency }}){% else %}Free{% endif %}</li>
-                    <li class="mb-1"><strong>Capacity:</strong> {{ program.capacity|default:"Unlimited" }}</li>
+                    <li class="mb-1"><strong>Capacity:</strong> {% if program.capacity %}{{ seats_taken }} / {{ program.capacity }} people (incl. unpaid holds){% else %}Unlimited ({{ seats_taken }} people){% endif %}</li>
+                    <li class="mb-1"><strong>Max per registration:</strong> {{ program.max_people_per_registration }}</li>
+                    <li class="mb-1"><strong>Free cancellation until:</strong> {{ program.free_cancellation_until|date:"j M Y H:i"|default:"— (members contact their centre)" }}</li>
                     <li><strong>Registrations:</strong>
                         {{ confirmed_count }} confirmed
-                        {% if pending_count %} · <span class="text-warning">{{ pending_count }} pending payment</span>{% endif %}
+                        {% if pending_count %} · <span class="text-warning">{{ pending_count }} pending payment (held 24 h)</span>{% endif %}
+                        {% if issues_count %} · <span class="text-danger">{{ issues_count }} need follow-up</span>{% endif %}
                     </li>
                 </ul>
             </div>
@@ -43,7 +48,9 @@
             <div class="card-body">
                 {% for item in cost_items %}
                 <div class="d-flex justify-content-between align-items-center mb-2">
-                    <span>{{ item.label }}{% if not item.is_active %} <span class="badge bg-secondary">off</span>{% endif %}</span>
+                    <span>{{ item.label }}{% if item.is_optional %} <span class="badge bg-info-subtle text-info">optional add-on</span>{% endif %}{% if not item.is_active %} <span class="badge bg-secondary">off</span>{% endif %}
+                        {% if item.description %}<br><small class="text-muted">{{ item.description }}</small>{% endif %}
+                        {% if item.age_groups %}<br><small class="text-muted">Only: {{ item.age_groups|join:", " }}</small>{% endif %}</span>
                     <span>
                         {{ program.currency }} {{ item.amount }}{% if item.unit == 'per_person' %}<small class="text-muted"> /person</small>{% endif %}
                         <form method="post" action="{% url 'programs:cost_item_delete' item.pk %}" class="d-inline"
@@ -60,6 +67,9 @@
                     <div class="col-5">{{ cost_form.label }}</div>
                     <div class="col-3">{{ cost_form.amount }}</div>
                     <div class="col-4">{{ cost_form.unit }}</div>
+                    <div class="col-12">{{ cost_form.description }}</div>
+                    <div class="col-12"><div class="form-check">{{ cost_form.is_optional }}<label class="form-check-label">Optional add-on, chosen per person (e.g. shuttle)</label></div></div>
+                    <div class="col-12"><small class="text-muted">Charged to (none ticked = everyone):</small> {% for box in cost_form.age_groups %}<span class="me-2">{{ box.tag }} {{ box.choice_label }}</span>{% endfor %}</div>
                     <div class="col-12"><button type="submit" class="btn btn-sm btn-primary">Add fee</button></div>
                 </form>
             </div>
@@ -71,8 +81,9 @@
                 {% for tier in tiers %}
                 <div class="d-flex justify-content-between align-items-center mb-2">
                     <span>{{ tier.name }}{% if not tier.is_active %} <span class="badge bg-secondary">off</span>{% endif %}
-                        <small class="text-muted">{{ tier.rooms_confirmed }}/{{ tier.total_rooms }} rooms</small>
+                        <small class="text-muted">{{ tier.rooms_confirmed }}{% if tier.rooms_held %} + {{ tier.rooms_held }} held{% endif %}/{{ tier.total_rooms|default:"∞" }} rooms · {{ tier.beds_per_room }} bed{{ tier.beds_per_room|pluralize }}/room</small>
                         {% if tier.is_sold_out %}<span class="badge bg-danger">Sold out</span>{% endif %}
+                        {% if tier.waiting %}<span class="badge bg-warning-subtle text-warning">{{ tier.waiting }} waiting</span>{% endif %}
                     </span>
                     <span>
                         {{ program.currency }} {{ tier.price_per_person }}<small class="text-muted"> /person</small>
@@ -85,11 +96,14 @@
                 </div>
                 {% empty %}<p class="text-muted">No accommodation tiers.</p>{% endfor %}
                 <hr>
-                <form method="post" action="{% url 'programs:tier_add' program.pk %}" class="row g-2">
+                <form method="post" action="{% url 'programs:tier_add' program.pk %}" class="row g-2" enctype="multipart/form-data">
                     {% csrf_token %}
                     <div class="col-6">{{ tier_form.name }}</div>
                     <div class="col-3">{{ tier_form.price_per_person }}</div>
                     <div class="col-3">{{ tier_form.total_rooms }}</div>
+                    <div class="col-4"><label class="form-label small mb-0">Beds per room</label>{{ tier_form.beds_per_room }}</div>
+                    <div class="col-8"><label class="form-label small mb-0">Photo</label>{{ tier_form.photo }}</div>
+                    <div class="col-12">{{ tier_form.description }}</div>
                     <div class="col-12"><button type="submit" class="btn btn-sm btn-primary">Add tier</button></div>
                 </form>
             </div>
@@ -97,6 +111,39 @@
     </div>
 
     <div class="col-xl-8">
+        <div class="card">
+            <div class="card-header"><h5 class="card-title mb-0">Schedule</h5></div>
+            <div class="card-body">
+                {% regroup sessions by date as days %}
+                {% for day in days %}
+                <h6 class="mt-2">{{ day.grouper|date:"l j M" }}</h6>
+                {% for s in day.list %}
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span><strong>{{ s.start_time|time:"H:i" }}{% if s.end_time %}–{{ s.end_time|time:"H:i" }}{% endif %}</strong> {{ s.title }}
+                        <small class="text-muted">{% if s.leader %}· {{ s.leader }}{% endif %}{% if s.location %} · {{ s.location }}{% endif %}</small></span>
+                    <form method="post" action="{% url 'programs:session_delete' s.pk %}" class="d-inline"
+                          onsubmit="return confirm('Remove this session?');">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-sm btn-link text-danger p-0"><i class="ti ti-x"></i></button>
+                    </form>
+                </div>
+                {% endfor %}
+                {% empty %}<p class="text-muted">No schedule yet. The app shows the schedule once there is one.</p>{% endfor %}
+                <hr>
+                <form method="post" action="{% url 'programs:session_add' program.pk %}" class="row g-2">
+                    {% csrf_token %}
+                    <div class="col-md-3">{{ session_form.date }}</div>
+                    <div class="col-md-2">{{ session_form.start_time }}</div>
+                    <div class="col-md-2">{{ session_form.end_time }}</div>
+                    <div class="col-md-5">{{ session_form.title }}</div>
+                    <div class="col-md-4">{{ session_form.leader }}</div>
+                    <div class="col-md-4">{{ session_form.location }}</div>
+                    <div class="col-md-2">{{ session_form.order }}</div>
+                    <div class="col-md-2"><button type="submit" class="btn btn-sm btn-primary w-100">Add session</button></div>
+                </form>
+            </div>
+        </div>
+
         <div class="card">
             <div class="card-header"><h5 class="card-title mb-0">Registrations ({{ registrations|length }})</h5></div>
             <div class="card-body">
@@ -109,6 +156,7 @@
                                 <th>People</th>
                                 <th>Tier</th>
                                 <th>Amount</th>
+                                <th>Receipt</th>
                                 <th>Status</th>
                                 <th>Date</th>
                                 <th class="text-end"></th>
@@ -119,17 +167,25 @@
                             <tr>
                                 <td><code>{{ r.reference|default:"—" }}</code></td>
                                 <td><a href="{% url 'members:contact_detail' r.contact.pk %}">{{ r.contact.full_name }}</a></td>
-                                <td>{{ r.quantity }}</td>
-                                <td>{{ r.accommodation_tier.name|default:"—" }}</td>
+                                <td>
+                                    {{ r.quantity }}
+                                    <ul class="list-unstyled small text-muted mb-0">
+                                        {% for p in r.participants.all %}<li><code>{{ p.code }}</code> {{ p.full_name }}{% if p.age_group != 'adult' %} ({{ p.get_age_group_display }}){% endif %}{% if p.checked_in_at %} <span class="badge bg-success-subtle text-success">in</span>{% endif %}</li>{% endfor %}
+                                    </ul>
+                                </td>
+                                <td>{{ r.accommodation_tier.name|default:"—" }}{% if r.rooms_reserved %}<br><small class="text-muted">{{ r.rooms_reserved }} room{{ r.rooms_reserved|pluralize }}</small>{% endif %}</td>
                                 <td>{{ r.currency }} {{ r.amount }}</td>
+                                <td>{% if r.receipt_number %}<code>{{ r.receipt_number }}</code><br><small class="text-muted">{{ r.payment_channel }}{% if r.card_last4 %} ••• {{ r.card_last4 }}{% endif %}</small>{% else %}—{% endif %}</td>
                                 <td>
                                     {% if r.status == 'confirmed' %}<span class="badge bg-success">Confirmed</span>
-                                    {% elif r.status == 'pending' %}<span class="badge bg-warning">Pending payment</span>
+                                    {% elif r.status == 'pending' %}<span class="badge bg-warning">Pending payment</span>{% if r.expires_at %}<br><small class="text-muted">held until {{ r.expires_at|date:"j M H:i" }}</small>{% endif %}
+                                    {% elif r.status == 'expired' %}<span class="badge bg-light text-dark">Expired (unpaid)</span>
                                     {% else %}<span class="badge bg-secondary">Cancelled</span>{% endif %}
+                                    {% if r.payment_issue %}<br><span class="badge bg-danger">{{ r.get_payment_issue_display }}</span>{% endif %}
                                 </td>
                                 <td>{{ r.created_at|date:"j M Y" }}</td>
                                 <td class="text-end">
-                                    {% if r.status != 'cancelled' %}
+                                    {% if r.status != 'cancelled' and r.status != 'expired' %}
                                     <form method="post" action="{% url 'programs:registration_cancel' r.pk %}" class="d-inline"
                                           onsubmit="return confirm('Cancel registration {{ r.reference }}?');">
                                         {% csrf_token %}
@@ -139,7 +195,7 @@
                                 </td>
                             </tr>
                             {% empty %}
-                            <tr><td colspan="8" class="text-center text-muted py-4">No registrations yet.</td></tr>
+                            <tr><td colspan="9" class="text-center text-muted py-4">No registrations yet.</td></tr>
                             {% endfor %}
                         </tbody>
                     </table>

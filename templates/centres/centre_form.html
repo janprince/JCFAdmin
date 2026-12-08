@@ -155,6 +155,93 @@
         </div>
     </div>
 
+    <!-- Design 14: centre finder facts and visit planning (D-45, D-46) -->
+    <div class="row">
+        <div class="col-lg-6">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title mb-0"><i class="ti ti-filter me-1"></i>Finder &amp; visiting</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="{{ form.kind.id_for_label }}" class="form-label">Kind of place</label>
+                            {{ form.kind }}
+                            {% if form.kind.help_text %}<div class="text-muted fs-12 mt-1">{{ form.kind.help_text }}</div>{% endif %}
+                            {% if form.kind.errors %}<div class="text-danger fs-12 mt-1">{{ form.kind.errors.0 }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="{{ form.area.id_for_label }}" class="form-label">Area / neighbourhood</label>
+                            {{ form.area }}
+                            {% if form.area.help_text %}<div class="text-muted fs-12 mt-1">{{ form.area.help_text }}</div>{% endif %}
+                            {% if form.area.errors %}<div class="text-danger fs-12 mt-1">{{ form.area.errors.0 }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <div class="form-check form-switch">
+                                {{ form.wheelchair_access }}
+                                <label for="{{ form.wheelchair_access.id_for_label }}" class="form-check-label">Wheelchair access</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <div class="form-check form-switch">
+                                {{ form.childrens_programme }}
+                                <label for="{{ form.childrens_programme.id_for_label }}" class="form-check-label">Children&rsquo;s programme</label>
+                            </div>
+                        </div>
+                        <div class="col-12 mb-3">
+                            <label for="{{ form.directions_note.id_for_label }}" class="form-label">Directions note</label>
+                            {{ form.directions_note }}
+                            {% if form.directions_note.help_text %}<div class="text-muted fs-12 mt-1">{{ form.directions_note.help_text }}</div>{% endif %}
+                            {% if form.directions_note.errors %}<div class="text-danger fs-12 mt-1">{{ form.directions_note.errors.0 }}</div>{% endif %}
+                        </div>
+                        <div class="col-12 mb-3">
+                            <label for="{{ form.first_visit_note.id_for_label }}" class="form-label">First visit guidance</label>
+                            {{ form.first_visit_note }}
+                            {% if form.first_visit_note.help_text %}<div class="text-muted fs-12 mt-1">{{ form.first_visit_note.help_text }}</div>{% endif %}
+                            {% if form.first_visit_note.errors %}<div class="text-danger fs-12 mt-1">{{ form.first_visit_note.errors.0 }}</div>{% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title mb-0"><i class="ti ti-clock me-1"></i>Office hours</h5>
+                </div>
+                <div class="card-body">
+                    <p class="text-muted fs-13">The app warns before calling outside these hours. Service times come from the centre&rsquo;s weekly events in the events calendar.</p>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="{{ form.office_days.id_for_label }}" class="form-label">Office days</label>
+                            {{ form.office_days }}
+                            {% if form.office_days.help_text %}<div class="text-muted fs-12 mt-1">{{ form.office_days.help_text }}</div>{% endif %}
+                            {% if form.office_days.errors %}<div class="text-danger fs-12 mt-1">{{ form.office_days.errors.0 }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="{{ form.timezone_name.id_for_label }}" class="form-label">Time zone</label>
+                            {{ form.timezone_name }}
+                            {% if form.timezone_name.help_text %}<div class="text-muted fs-12 mt-1">{{ form.timezone_name.help_text }}</div>{% endif %}
+                            {% if form.timezone_name.errors %}<div class="text-danger fs-12 mt-1">{{ form.timezone_name.errors.0 }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="{{ form.office_opens.id_for_label }}" class="form-label">Opens</label>
+                            {{ form.office_opens }}
+                            {% if form.office_opens.help_text %}<div class="text-muted fs-12 mt-1">{{ form.office_opens.help_text }}</div>{% endif %}
+                            {% if form.office_opens.errors %}<div class="text-danger fs-12 mt-1">{{ form.office_opens.errors.0 }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="{{ form.office_closes.id_for_label }}" class="form-label">Closes</label>
+                            {{ form.office_closes }}
+                            {% if form.office_closes.help_text %}<div class="text-muted fs-12 mt-1">{{ form.office_closes.help_text }}</div>{% endif %}
+                            {% if form.office_closes.errors %}<div class="text-danger fs-12 mt-1">{{ form.office_closes.errors.0 }}</div>{% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="row">
         <div class="col-12">
             <div class="mb-3">

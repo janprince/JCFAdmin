@@ -34,7 +34,7 @@ class ActivitiesApiTests(APITestCase):
         res = self.client.post(reverse('activities:activity_create'), {
             'title': 'Morning Practice',
             'description': 'Start your day with stillness.',
-            'kind': 'practice',
+            'kind': 'practice', 'activity_format': 'in_person',
             'starts_at': starts.strftime('%Y-%m-%dT%H:%M'),
             'duration_minutes': 45, 'venue': '',
             'audience': 'public', 'is_active': 'on',
@@ -45,13 +45,9 @@ class ActivitiesApiTests(APITestCase):
         titles = [i['title'] for i in feed.data['results']]
         self.assertIn('Morning Practice', titles)
 
-    def test_feed_lists_activities_only(self):
-        """Programmes left the browse feed when it gained keyset paging.
-
-        A programme is a multi-week course, not a dated card with a seat
-        and a format, and merging two tables cannot be paged by a cursor.
-        Programmes keep their own screen; reminders on them still work.
-        """
+    def test_feed_lists_activities_and_programmes(self):
+        """Published programmes appear in the feed as programme entries
+        beside activities, soonest first (D-236)."""
         Activity.objects.create(
             title='Community Circle Live', kind='live',
             starts_at=timezone.now() + timedelta(days=3))
@@ -60,7 +56,10 @@ class ActivitiesApiTests(APITestCase):
             starts_on=timezone.localdate() + timedelta(days=1))
         res = self.client.get(FEED)
         titles = [i['title'] for i in res.data['results']]
-        self.assertEqual(titles, ['Community Circle Live'])
+        self.assertEqual(titles, ['Open Day', 'Community Circle Live'])
+        kinds = {i['title']: i['destination']['type']
+                 for i in res.data['results']}
+        self.assertEqual(kinds['Open Day'], 'programme')
 
     def test_each_tier_is_shown_only_what_it_may_open(self):
         """Nobody is advertised a tier above their own.

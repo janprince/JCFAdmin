@@ -39,10 +39,89 @@
                         </div>
                     </div>
                     <div class="row">
-                        <div class="col-md-6 mb-3">
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Category</label>
+                            {{ form.category }}{{ form.category.errors }}
+                            <div class="form-text">The calendar colour in the app.</div>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Centre</label>
+                            {{ form.centre }}{{ form.centre.errors }}
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Programme</label>
+                            {{ form.program }}{{ form.program.errors }}
+                        </div>
+                    </div>
+                    <div class="row align-items-end">
+                        <div class="col-md-4 mb-3 form-check ms-2">
+                            {{ form.all_day }}
+                            <label class="form-check-label">All day</label>
+                        </div>
+                        <div class="col-md-4 mb-3 form-check ms-2">
+                            {{ form.repeats_weekly }}
+                            <label class="form-check-label">Repeats every week</label>
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label class="form-label">Last date</label>
+                            {{ form.repeat_until }}{{ form.repeat_until.errors }}
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Format</label>
+                            {{ form.activity_format }}
+                        </div>
+                        <div class="col-md-8 mb-3">
                             <label class="form-label">Venue</label>
                             {{ form.venue }}
                         </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Online platform</label>
+                            {{ form.online_platform }}
+                        </div>
+                        <div class="col-md-8 mb-3">
+                            <label class="form-label">Joining link</label>
+                            {{ form.online_url }}{{ form.online_url.errors }}
+                            <div class="form-text">Only shown in the app to people who may attend (and are registered, when registration is required).</div>
+                        </div>
+                    </div>
+                    <h6 class="mt-2">Online session (Q&amp;A &amp; meetings)</h6>
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Listed as</label>
+                            {{ form.session_type }}
+                            <div class="form-text">Blank = Q&amp;A when questions are open, otherwise meeting.</div>
+                        </div>
+                        <div class="col-md-8 mb-3 d-flex align-items-center">
+                            <div class="form-check">
+                                {{ form.questions_enabled }}
+                                <label class="form-check-label">Questions open — members may send questions; each is reviewed before it is shown</label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-3 mb-3">
+                            <label class="form-label">Meeting ID</label>
+                            {{ form.meeting_id }}
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label class="form-label">Passcode</label>
+                            {{ form.meeting_passcode }}
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Recording link</label>
+                            {{ form.recording_url }}{{ form.recording_url.errors }}
+                        </div>
+                        <div class="col-md-2 mb-3">
+                            <label class="form-label">Length (seconds)</label>
+                            {{ form.recording_duration_seconds }}
+                        </div>
+                        <div class="form-text mb-3">The ID and passcode are shown only to people who may attend, from 15 minutes before the start. An in-app stream uses its own replay instead of a recording link.</div>
+                    </div>
+                    <div class="row">
                         <div class="col-md-6 mb-3">
                             <label class="form-label">Audience</label>
                             {{ form.audience }}

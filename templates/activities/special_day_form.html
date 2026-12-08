@@ -1,0 +1,62 @@
+{% extends "layouts/dashboard.html" %}
+
+{% block title %}{% if object %}Edit{% else %}New{% endif %} special day | JCF Management{% endblock %}
+{% block page_title %}{% if object %}Edit special day{% else %}New special day{% endif %}{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'dashboard:analytics' %}">Dashboard</a></li>
+<li class="breadcrumb-item"><a href="{% url 'activities:special_day_list' %}">Special days</a></li>
+<li class="breadcrumb-item active">{% if object %}Edit{% else %}New{% endif %}</li>
+{% endblock %}
+
+{% block content %}
+<div class="row mt-3">
+    <div class="col-xl-6">
+        <div class="card">
+            <div class="card-body">
+                <form method="post" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    {{ form.non_field_errors }}
+                    <div class="mb-3">
+                        <label class="form-label">Title <span class="text-danger">*</span></label>
+                        {{ form.title }}{{ form.title.errors }}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Description</label>
+                        {{ form.description }}{{ form.description.errors }}
+                        <div class="form-text">Shown under the title in the app, e.g. "A shared sitting across all centres at 7:00 PM".</div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Date <span class="text-danger">*</span></label>
+                            {{ form.date }}{{ form.date.errors }}
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Last year it applies</label>
+                            {{ form.repeat_until }}{{ form.repeat_until.errors }}
+                        </div>
+                    </div>
+                    <div class="mb-3 form-check">
+                        {{ form.repeats_yearly }}
+                        <label class="form-check-label">Every year on this date</label>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">{{ form.online_url.label }}</label>
+                        {{ form.online_url }}{{ form.online_url.errors }}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Image</label>
+                        {{ form.image }}{{ form.image.errors }}
+                    </div>
+                    <div class="mb-3 form-check">
+                        {{ form.is_active }}
+                        <label class="form-check-label">Active (in the app)</label>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Save</button>
+                    <a href="{% url 'activities:special_day_list' %}" class="btn btn-outline-secondary">Cancel</a>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

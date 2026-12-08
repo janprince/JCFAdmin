@@ -19,16 +19,57 @@
                     <div class="row">
                         <div class="col-md-8 mb-3">
                             <label class="form-label">Title <span class="text-danger">*</span></label>
-                            {{ form.title }}{{ form.title.errors }}
+                            {{ form.title }}{{ form.title.errors }}{{ form.non_field_errors }}
                         </div>
                         <div class="col-md-4 mb-3">
                             <label class="form-label">Year <span class="text-danger">*</span></label>
                             {{ form.year }}{{ form.year.errors }}
                         </div>
                     </div>
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Type</label>
+                            {{ form.program_type }}{{ form.program_type.errors }}
+                        </div>
+                        <div class="col-md-8 mb-3">
+                            <label class="form-label">Centre</label>
+                            {{ form.centre }}{{ form.centre.errors }}
+                            <div class="form-text">{{ form.centre.help_text }}</div>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Summary</label>
+                        {{ form.summary }}{{ form.summary.errors }}
+                        <div class="form-text">{{ form.summary.help_text }}</div>
+                    </div>
                     <div class="mb-3">
                         <label class="form-label">Description</label>
                         {{ form.description }}{{ form.description.errors }}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">{{ form.whats_included_text.label }}</label>
+                        {{ form.whats_included_text }}
+                        <div class="form-text">{{ form.whats_included_text.help_text }}</div>
+                        {{ form.whats_included_text.errors }}
+                    </div>
+                    <div class="row align-items-end">
+                        <div class="col-md-3 mb-3">
+                            <div class="form-check">
+                                {{ form.is_online }}
+                                <label class="form-check-label">Held online</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Joining link</label>
+                            {{ form.online_link }}{{ form.online_link.errors }}
+                            <div class="form-text">{{ form.online_link.help_text }}</div>
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <div class="form-check">
+                                {{ form.is_featured }}
+                                <label class="form-check-label">Featured on the Programs tab</label>
+                            </div>
+                        </div>
                     </div>
                     <div class="row">
                         <div class="col-md-4 mb-3">
@@ -46,13 +87,28 @@
                     </div>
                     <div class="row">
                         <div class="col-md-6 mb-3">
-                            <label class="form-label">Venue</label>
+                            <label class="form-label">Venue name</label>
                             {{ form.venue }}{{ form.venue.errors }}
                         </div>
                         <div class="col-md-6 mb-3">
                             <label class="form-label">Location</label>
                             {{ form.location }}{{ form.location.errors }}
                         </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Venue address</label>
+                            {{ form.venue_address }}{{ form.venue_address.errors }}
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label class="form-label">Latitude</label>
+                            {{ form.latitude }}{{ form.latitude.errors }}
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label class="form-label">Longitude</label>
+                            {{ form.longitude }}{{ form.longitude.errors }}
+                        </div>
+                        <div class="col-12"><div class="form-text mt-n2 mb-3">Used by the app's Directions button. Without coordinates the address is searched.</div></div>
                     </div>
                     <div class="row">
                         <div class="col-md-4 mb-3">
@@ -64,8 +120,20 @@
                             {{ form.registration_closes_at }}{{ form.registration_closes_at.errors }}
                         </div>
                         <div class="col-md-4 mb-3">
-                            <label class="form-label">Capacity</label>
+                            <label class="form-label">Capacity (people)</label>
                             {{ form.capacity }}{{ form.capacity.errors }}
+                            <div class="form-text">Confirmed people plus unpaid 24-hour holds. Blank = unlimited.</div>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Max people per registration</label>
+                            {{ form.max_people_per_registration }}{{ form.max_people_per_registration.errors }}
+                        </div>
+                        <div class="col-md-8 mb-3">
+                            <label class="form-label">Free cancellation until</label>
+                            {{ form.free_cancellation_until }}{{ form.free_cancellation_until.errors }}
+                            <div class="form-text">{{ form.free_cancellation_until.help_text }}</div>
                         </div>
                     </div>
                     <div class="row align-items-end">
@@ -89,6 +157,23 @@
                                 <label class="form-check-label">Published (visible in the app)</label>
                             </div>
                         </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Guidelines</label>
+                            {{ form.guidelines_text }}{{ form.guidelines_text.errors }}
+                            <div class="form-text">{{ form.guidelines_text.help_text }}</div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Cancellation policy</label>
+                            {{ form.cancellation_policy_text }}{{ form.cancellation_policy_text.errors }}
+                            <div class="form-text">{{ form.cancellation_policy_text.help_text }}</div>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Before you go</label>
+                        {{ form.before_you_go }}{{ form.before_you_go.errors }}
+                        <div class="form-text">{{ form.before_you_go.help_text }}</div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label">{{ form.form_schema_text.label }}</label>
