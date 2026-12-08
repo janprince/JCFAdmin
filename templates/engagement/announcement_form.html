@@ -21,6 +21,11 @@
                         {{ form.title }}{{ form.title.errors }}
                     </div>
                     <div class="mb-3">
+                        <label class="form-label">Summary (optional)</label>
+                        {{ form.summary }}{{ form.summary.errors }}
+                        <div class="form-text">One line shown in the app's list. Leave blank to use the start of the message.</div>
+                    </div>
+                    <div class="mb-3">
                         <label class="form-label">Message <span class="text-danger">*</span></label>
                         {{ form.body }}{{ form.body.errors }}
                     </div>
@@ -28,6 +33,11 @@
                         <label class="form-label">Audience</label>
                         {{ form.audience }}{{ form.audience.errors }}
                         <div class="form-text">Controls who sees it in the app: public shows to guests too.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Centre (optional)</label>
+                        {{ form.centre }}{{ form.centre.errors }}
+                        <div class="form-text">Only members of this centre see it (signed in). Leave blank for the whole audience.</div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Image (optional)</label>
@@ -40,6 +50,12 @@
                     <div class="form-check mb-3">
                         {{ form.pinned }}
                         <label class="form-check-label">Pinned to the top</label>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="{{ form.pinned_until.id_for_label }}">Pinned until</label>
+                        {{ form.pinned_until }}
+                        <div class="text-muted fs-12 mt-1">Optional. The pin drops off by itself after this date.</div>
+                        {{ form.pinned_until.errors }}
                     </div>
                     <button type="submit" class="btn btn-primary">Save</button>
                     <a href="{% url 'engagement:announcement_list' %}" class="btn btn-outline-secondary">Cancel</a>

@@ -18,6 +18,8 @@ class Profile(models.Model):
         ADMINISTRATOR = 'administrator', 'Administrator'
         SECRETARY = 'secretary', 'Secretary'
         MEDIA_OPS = 'media_operations', 'Media Operations'
+        # Runs JCF Organic: products, stock, orders, pickups, refunds (D-72).
+        SHOP_MANAGER = 'shop_manager', 'Shop manager'
 
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')
     avatar = models.ImageField(upload_to='profile_pics/', blank=True)

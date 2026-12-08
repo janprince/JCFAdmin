@@ -20,7 +20,15 @@
             <div class="card-body">
                 <p class="mb-2">{{ group.description|default:"No description."|linebreaksbr }}</p>
                 <ul class="list-unstyled mb-0">
-                    <li class="mb-1"><strong>Centre:</strong> {{ group.centre.name|default:"—" }}</li>
+                    <li class="mb-1"><strong>Type:</strong> {{ group.get_kind_display }}</li>
+                    <li class="mb-1"><strong>Centre:</strong> {{ group.centre.name|default:"—" }}{% if group.is_online %} · Online{% endif %}</li>
+                    <li class="mb-1"><strong>Meets:</strong>
+                        {% if group.meeting_note %}{{ group.meeting_note }}{% elif group.meeting_weekday %}{{ group.get_meeting_weekday_display }}s{% else %}—{% endif %}
+                        {% if group.meeting_start %} {{ group.meeting_start|time:"H:i" }}{% if group.meeting_end %}–{{ group.meeting_end|time:"H:i" }}{% endif %}{% endif %}
+                        {% if group.location %} · {{ group.location }}{% endif %}</li>
+                    <li class="mb-1"><strong>Led by:</strong> {{ group.leader_name|default:"—" }}</li>
+                    <li class="mb-1"><strong>Leaders who decide:</strong> {% for u in group.leaders.all %}{{ u.get_full_name|default:u.email }}{% if not forloop.last %}, {% endif %}{% empty %}Staff with group permission{% endfor %}</li>
+                    <li class="mb-1"><strong>Waiting for a place:</strong> {{ watch_count }}</li>
                     <li class="mb-1"><strong>Members:</strong> {{ group.member_count }}{% if group.capacity %} / {{ group.capacity }}{% endif %}</li>
                     <li class="mb-1"><strong>Status:</strong>
                         {% if group.is_active %}<span class="badge bg-success">Active</span>
@@ -56,14 +64,17 @@
                                 <td>{{ m.message|default:"—" }}</td>
                                 <td>{{ m.requested_at|date:"j M Y" }}</td>
                                 <td class="text-end">
+                                    {% if can_decide %}
                                     <form method="post" action="{% url 'groups:membership_approve' m.pk %}" class="d-inline">
                                         {% csrf_token %}
                                         <button type="submit" class="btn btn-sm btn-success">Approve</button>
                                     </form>
-                                    <form method="post" action="{% url 'groups:membership_decline' m.pk %}" class="d-inline">
+                                    <form method="post" action="{% url 'groups:membership_decline' m.pk %}" class="d-inline-flex gap-1 mt-1">
                                         {% csrf_token %}
+                                        <input type="text" name="note" maxlength="500" class="form-control form-control-sm" placeholder="Kind reason (optional, shown to them)">
                                         <button type="submit" class="btn btn-sm btn-outline-danger">Decline</button>
                                     </form>
+                                    {% else %}<span class="text-muted small">Leaders decide</span>{% endif %}
                                 </td>
                             </tr>
                             {% endfor %}
@@ -119,7 +130,7 @@
                 <div class="table-responsive">
                     <table class="table table-centered mb-0">
                         <thead class="bg-light bg-opacity-50">
-                            <tr><th>Name</th><th>Declined</th><th>By</th></tr>
+                            <tr><th>Name</th><th>Declined</th><th>By</th><th>Message</th></tr>
                         </thead>
                         <tbody>
                             {% for m in declined %}
@@ -127,6 +138,7 @@
                                 <td>{{ m.contact.full_name }}</td>
                                 <td>{{ m.decided_at|date:"j M Y" }}</td>
                                 <td>{{ m.decided_by.get_full_name|default:m.decided_by.email|default:"—" }}</td>
+                                <td>{{ m.decision_note|default:"—" }}</td>
                             </tr>
                             {% endfor %}
                         </tbody>
@@ -135,6 +147,24 @@
             </div>
         </div>
         {% endif %}
+
+        <div class="card">
+            <div class="card-header"><h5 class="card-title mb-0">Notes to members</h5></div>
+            <div class="card-body">
+                {% if can_decide %}
+                <form method="post" action="{% url 'groups:group_note' group.pk %}" class="mb-3">
+                    {% csrf_token %}
+                    <div class="mb-2">{{ note_form.body }}</div>
+                    <div class="d-flex gap-2">{{ note_form.author_name }}<button type="submit" class="btn btn-primary">Post</button></div>
+                    <p class="text-muted small mt-1 mb-0">Members see the newest note in the app and are told in their inbox.</p>
+                </form>
+                {% endif %}
+                {% for n in notes %}
+                <div class="border-top pt-2 mt-2"><p class="mb-1">{{ n.body|linebreaksbr }}</p>
+                    <span class="text-muted small">{{ n.author_name|default:"Leader" }} · {{ n.created_at|date:"j M Y H:i" }}</span></div>
+                {% empty %}<p class="text-muted mb-0">No notes yet.</p>{% endfor %}
+            </div>
+        </div>
     </div>
 </div>
 {% endblock %}

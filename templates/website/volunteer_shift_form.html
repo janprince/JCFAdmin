@@ -1,0 +1,28 @@
+{% extends "layouts/dashboard.html" %}
+
+{% block title %}Edit shift | JCF Management{% endblock %}
+{% block page_title %}Edit shift · {{ shift.opportunity.title }}{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'website:volunteer_shifts' shift.opportunity_id %}">Shifts</a></li>
+<li class="breadcrumb-item active">Edit</li>
+{% endblock %}
+
+{% block content %}
+<div class="row mt-3"><div class="col-xl-6"><div class="card"><div class="card-body">
+    <form method="post">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        {% for field in form %}
+        <div class="mb-3">
+            <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}<div class="text-danger fs-12 mt-1">{{ field.errors.0 }}</div>{% endif %}
+        </div>
+        {% endfor %}
+        <p class="text-muted small">Changing the time, meeting point or transport tells everyone signed up.</p>
+        <button type="submit" class="btn btn-primary">Save</button>
+        <a href="{% url 'website:volunteer_shifts' shift.opportunity_id %}" class="btn btn-outline-secondary">Cancel</a>
+    </form>
+</div></div></div></div>
+{% endblock %}

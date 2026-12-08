@@ -6,7 +6,7 @@ from .push import broadcast_announcement
 
 @admin.register(Announcement)
 class AnnouncementAdmin(admin.ModelAdmin):
-    list_display = ('title', 'audience', 'is_published', 'pinned', 'created_at')
+    list_display = ('title', 'audience', 'centre', 'is_published', 'pinned', 'created_at')
     list_filter = ('audience', 'is_published', 'pinned')
     search_fields = ('title', 'body')
     actions = ['send_push_action']
@@ -57,3 +57,13 @@ class LegalDocumentAdmin(admin.ModelAdmin):
                     'effective_from', 'updated_at']
     list_filter = ['kind', 'language', 'is_published']
     search_fields = ['title', 'body', 'version']
+
+
+from .models import NotificationPreference  # noqa: E402
+
+
+@admin.register(NotificationPreference)
+class NotificationPreferenceAdmin(admin.ModelAdmin):
+    list_display = ('contact', 'announcements', 'replies', 'reminders',
+                    'daily_inspiration', 'giving', 'updated_at')
+    raw_id_fields = ['contact']

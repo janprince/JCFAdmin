@@ -39,7 +39,7 @@
                                     <strong>{{ a.title }}</strong>
                                     <div class="text-muted small">{{ a.body|truncatechars:80 }}</div>
                                 </td>
-                                <td>{{ a.get_audience_display }}</td>
+                                <td>{{ a.get_audience_display }}{% if a.centre %}<div class="text-muted small">{{ a.centre.name }} only</div>{% endif %}</td>
                                 <td>
                                     {% if a.is_published %}<span class="badge bg-success">Live in app</span>
                                     {% else %}<span class="badge bg-secondary">Draft</span>{% endif %}

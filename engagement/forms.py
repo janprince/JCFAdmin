@@ -9,14 +9,20 @@ from .models import Announcement, DailyInspiration
 class AnnouncementForm(forms.ModelForm):
     class Meta:
         model = Announcement
-        fields = ['title', 'body', 'audience', 'image', 'is_published', 'pinned']
+        fields = ['title', 'summary', 'body', 'audience', 'centre', 'image',
+                  'is_published', 'pinned', 'pinned_until']
         widgets = {
             'title': forms.TextInput(attrs={'class': 'form-control'}),
+            'summary': forms.TextInput(attrs={'class': 'form-control', 'maxlength': 200}),
+            'centre': forms.Select(attrs={'class': 'form-select'}),
             'body': forms.Textarea(attrs={'class': 'form-control', 'rows': 4}),
             'audience': forms.Select(attrs={'class': 'form-select'}),
             'image': forms.ClearableFileInput(attrs={'class': 'form-control'}),
             'is_published': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
             'pinned': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'pinned_until': forms.DateTimeInput(
+                attrs={'class': 'form-control', 'type': 'datetime-local'},
+                format='%Y-%m-%dT%H:%M'),
         }
 
 

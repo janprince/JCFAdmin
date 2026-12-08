@@ -1,0 +1,103 @@
+{% extends "layouts/dashboard.html" %}
+
+{% block title %}{{ opportunity.title }} · Shifts | JCF Management{% endblock %}
+{% block page_title %}{{ opportunity.title }} · Shifts{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'dashboard:analytics' %}">Dashboard</a></li>
+<li class="breadcrumb-item"><a href="{% url 'website:volunteer_list' %}">Volunteer Roles</a></li>
+<li class="breadcrumb-item active">Shifts</li>
+{% endblock %}
+
+{% block content %}
+<div class="row mt-3">
+    <div class="col-xl-8">
+        {% for shift in shifts %}
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <h5 class="card-title mb-0">{{ shift.starts_at|date:"D j M Y, H:i" }}–{{ shift.ends_at|date:"H:i" }}</h5>
+                    <span class="text-muted small">
+                        {% if shift.capacity %}{{ shift.taken }} of {{ shift.capacity }} places held{% else %}{{ shift.taken }} signed up · no limit{% endif %}
+                        {% if shift.meeting_point %} · {{ shift.meeting_point }}{% endif %}
+                        {% if shift.transport_note %} · {{ shift.transport_note }}{% endif %}
+                    </span>
+                </div>
+                <div class="d-flex gap-1">
+                    {% if shift.is_cancelled %}<span class="badge bg-secondary">Called off</span>
+                    {% elif shift.completed_at %}<span class="badge bg-success">Done · hours recorded</span>
+                    {% else %}
+                    <a href="{% url 'website:volunteer_shift_edit' shift.pk %}" class="btn btn-sm btn-soft-info">Edit</a>
+                    <form method="post" action="{% url 'website:volunteer_shift_action' shift.pk 'cancel' %}" onsubmit="return confirm('Call this shift off and tell everyone?');">
+                        {% csrf_token %}<button class="btn btn-sm btn-soft-danger">Call off</button>
+                    </form>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="card-body">
+                {% if shift.note %}<p class="mb-2"><strong>This time:</strong> {{ shift.note }}</p>{% endif %}
+                <form method="post" action="{% url 'website:volunteer_shift_action' shift.pk 'complete' %}" id="complete-{{ shift.pk }}">{% csrf_token %}</form>
+                <div class="table-responsive">
+                    <table class="table table-centered mb-0">
+                        <thead class="bg-light bg-opacity-50"><tr><th>Volunteer</th><th>Status</th><th>Transport</th><th>Signed up</th><th class="text-end"></th></tr></thead>
+                        <tbody>
+                        {% for su in shift.signups.all %}
+                        <tr>
+                            <td><a href="{% url 'members:contact_detail' su.contact.pk %}">{{ su.contact.full_name }}</a></td>
+                            <td>{% if su.status == 'pending' %}<span class="badge bg-warning">Waiting</span>{% elif su.status == 'confirmed' %}<span class="badge bg-success">Confirmed</span>{% else %}<span class="badge bg-secondary">{{ su.get_status_display }}</span>{% endif %}</td>
+                            <td>{% if su.needs_transport %}Needs a seat{% else %}—{% endif %}</td>
+                            <td>{{ su.created_at|date:"j M" }}</td>
+                            <td class="text-end">
+                                {% if su.status == 'pending' %}
+                                <form method="post" action="{% url 'website:volunteer_signup_action' su.pk 'confirm' %}" class="d-inline">{% csrf_token %}<button class="btn btn-sm btn-success">Confirm</button></form>
+                                {% endif %}
+                                {% if su.status == 'pending' or su.status == 'confirmed' %}
+                                {% if not shift.completed_at %}
+                                <form method="post" action="{% url 'website:volunteer_signup_action' su.pk 'decline' %}" class="d-inline">{% csrf_token %}<button class="btn btn-sm btn-outline-danger">Decline</button></form>
+                                {% endif %}
+                                {% endif %}
+                                {% if su.status == 'confirmed' and not shift.completed_at and shift.starts_at < now %}
+                                <label class="ms-2 small"><input type="checkbox" name="absent" value="{{ su.pk }}" form="complete-{{ shift.pk }}"> Didn't come</label>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="5" class="text-muted">No sign-ups yet.</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% if not shift.completed_at and not shift.is_cancelled and shift.starts_at < now %}
+                <button type="submit" form="complete-{{ shift.pk }}" class="btn btn-primary mt-3">Mark done and record hours</button>
+                {% endif %}
+            </div>
+        </div>
+        {% empty %}
+        <div class="card"><div class="card-body text-muted">No shifts yet. Add the first one.</div></div>
+        {% endfor %}
+    </div>
+    <div class="col-xl-4">
+        <div class="card">
+            <div class="card-header"><h5 class="card-title mb-0">Add a shift</h5></div>
+            <div class="card-body">
+                <form method="post">
+                    {% csrf_token %}
+                    {{ form.non_field_errors }}
+                    {% for field in form %}
+                    <div class="mb-3">
+                        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        {{ field }}
+                        {% if field.errors %}<div class="text-danger fs-12 mt-1">{{ field.errors.0 }}</div>{% endif %}
+                    </div>
+                    {% endfor %}
+                    <button type="submit" class="btn btn-primary">Add shift</button>
+                </form>
+                <p class="text-muted small mt-3 mb-0">
+                    {% if opportunity.needs_approval %}Each sign-up waits for a coordinator to confirm it.{% else %}Sign-ups are confirmed at once.{% endif %}
+                    Waiting and confirmed sign-ups both hold a place.
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

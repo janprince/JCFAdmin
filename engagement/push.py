@@ -9,7 +9,7 @@ from django.conf import settings
 from django.db.models import Q
 
 from members.models import Contact
-from .models import Announcement, DeviceToken, Notification
+from .models import Announcement, DeviceToken
 
 logger = logging.getLogger(__name__)
 
@@ -44,22 +44,19 @@ def audience_contacts(audience):
 def broadcast_announcement(announcement) -> int:
     """Push an announcement to its audience; create in-app notifications for
     targeted members (skipped for public to avoid fanning out to everyone)."""
+    from .notify import deliver_many, notification_data, push_payload
+
     audience = announcement.audience
-    if audience == Announcement.Audience.PUBLIC:
+    data = notification_data('announcement', id=announcement.id)
+    if audience == Announcement.Audience.PUBLIC and not announcement.centre_id:
         tokens = DeviceToken.objects.filter(is_active=True).values_list('token', flat=True)
     else:
         contacts = audience_contacts(audience)
-        tokens = DeviceToken.objects.filter(
-            is_active=True, contact__in=contacts
-        ).values_list('token', flat=True)
-        Notification.objects.bulk_create([
-            Notification(
-                contact=c, title=announcement.title, body=announcement.body,
-                data={'type': 'announcement', 'id': announcement.id},
-            )
-            for c in contacts
-        ])
+        if announcement.centre_id:
+            contacts = contacts.filter(centre_id=announcement.centre_id)
+        return deliver_many(
+            contacts, announcement.title, announcement.body, data)
     return send_push(
         list(tokens), announcement.title, announcement.body,
-        data={'type': 'announcement', 'id': announcement.id},
+        data=push_payload(data),
     )

@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views
+from . import dashboard_views, views
 
 app_name = 'website'
 
@@ -14,6 +14,18 @@ urlpatterns = [
     path('volunteers/', views.VolunteerOpportunityListView.as_view(), name='volunteer_list'),
     path('volunteers/add/', views.VolunteerOpportunityCreateView.as_view(), name='volunteer_create'),
     path('volunteers/<int:pk>/edit/', views.VolunteerOpportunityUpdateView.as_view(), name='volunteer_update'),
+
+    # App volunteering (design 16)
+    path('volunteers/<int:pk>/shifts/', dashboard_views.volunteer_shifts, name='volunteer_shifts'),
+    path('volunteers/shifts/<int:pk>/edit/', dashboard_views.volunteer_shift_edit, name='volunteer_shift_edit'),
+    path('volunteers/shifts/<int:pk>/<str:action>/', dashboard_views.volunteer_shift_action, name='volunteer_shift_action'),
+    path('volunteers/signups/<int:pk>/<str:action>/', dashboard_views.volunteer_signup_action, name='volunteer_signup_action'),
+    path('volunteers/hours/', dashboard_views.volunteer_hours_queue, name='volunteer_hours'),
+    path('volunteers/hours/<int:pk>/<str:action>/', dashboard_views.volunteer_hours_action, name='volunteer_hours_action'),
+
+    # App testimonies moderation (design 17)
+    path('testimonials/moderation/', dashboard_views.testimony_queue, name='testimony_queue'),
+    path('testimonials/moderation/<int:pk>/', dashboard_views.testimony_review, name='testimony_review'),
 
     # Testimonials
     path('testimonials/', views.TestimonialListView.as_view(), name='testimonial_list'),
