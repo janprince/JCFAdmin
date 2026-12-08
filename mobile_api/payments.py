@@ -1,14 +1,14 @@
 """
 Mobile payments API: causes + Paystack donations.
 
-Flow (mirrors the website): the app collects payment with the Paystack public
-key (card + MoMo via flutter_paystack), gets a transaction `reference`, then
-calls `donations/verify/`. We verify server-side with the secret key and record
-the Donation. The shared Paystack webhook remains a safety net. Donations made
-by a logged-in member are attributed to their Contact.
+Flow: the app calls `donations/initialize/`, which starts the Paystack
+transaction server-side and stores the cause and the signed-in member on it.
+After paying, the app calls `donations/verify/`. Both that call and the shared
+Paystack webhook record the gift through `causes.services`, which takes the
+cause and member from the transaction, records each reference once, and never
+records a programme registration payment as a donation.
 """
 from django.conf import settings
-from django.utils import timezone
 from rest_framework import generics, status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -16,6 +16,7 @@ from rest_framework.views import APIView
 
 from decimal import Decimal, InvalidOperation
 
+from causes import services
 from causes.models import Cause, Donation
 from causes.paystack import initialize_transaction, verify_transaction
 from causes.serializers import CauseListSerializer, CauseSerializer, DonationSerializer
@@ -71,12 +72,22 @@ class DonationInitializeView(APIView):
             return Response({'amount': 'Enter a valid amount.'},
                             status=status.HTTP_400_BAD_REQUEST)
 
-        metadata = {}
+        # What the gift is for and who gave it travel with the transaction, so
+        # verify and the webhook agree even if the app closes mid-payment.
+        metadata = {'kind': 'donation'}
         cause_id = request.data.get('cause_id')
         if cause_id:
+            cause = Cause.objects.filter(id=cause_id, is_active=True).first() \
+                if str(cause_id).isdigit() else None
+            if cause is None:
+                return Response({'cause_id': 'Choose an open cause.'},
+                                status=status.HTTP_400_BAD_REQUEST)
+            metadata['cause_id'] = cause.id
             metadata['custom_fields'] = [
-                {'display_name': 'Cause', 'variable_name': 'cause_id', 'value': cause_id}
+                {'display_name': 'Cause', 'variable_name': 'cause_id', 'value': cause.id}
             ]
+        if request.auth:
+            metadata['contact_id'] = request.auth.contact.id
 
         data = initialize_transaction(email, int(amount * 100), metadata=metadata)
         if data is None:
@@ -100,6 +111,10 @@ class DonationVerifyView(APIView):
             return Response({'reference': 'This field is required.'},
                             status=status.HTTP_400_BAD_REQUEST)
 
+        if services.reference_not_a_gift(reference):
+            return Response({'detail': 'This payment is not a donation.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+
         existing = Donation.objects.filter(paystack_reference=reference).first()
         if existing:
             return Response(
@@ -110,31 +125,20 @@ class DonationVerifyView(APIView):
         if tx is None:
             return Response({'detail': 'Payment verification failed.'},
                             status=status.HTTP_400_BAD_REQUEST)
+        if services.is_not_a_gift(tx, reference):
+            return Response({'detail': 'This payment is not a donation.'},
+                            status=status.HTTP_400_BAD_REQUEST)
 
-        cause = None
-        cause_id = request.data.get('cause_id')
-        if cause_id:
-            cause = Cause.objects.filter(id=cause_id, is_active=True).first()
-
-        contact = request.auth.contact if request.auth else None
-        customer = tx.get('customer', {})
-        donor_name = (contact.full_name if contact
-                      else customer.get('first_name', '') or customer.get('email', ''))
-        donor_email = (contact.email if contact else customer.get('email', '')) or ''
-
-        donation = Donation.objects.create(
-            cause=cause,
-            contact=contact,
-            donor_name=donor_name,
-            donor_email=donor_email,
-            amount=tx['amount'] / 100,  # pesewas -> GHS
-            currency=tx.get('currency', 'GHS'),
-            method=Donation.Method.ONLINE,
-            status=Donation.Status.COMPLETED,
-            paystack_reference=reference,
-            is_anonymous=bool(request.data.get('is_anonymous', False)),
-            donated_at=tx.get('paid_at') or timezone.now(),
+        donation, created = services.record_paystack_donation(
+            tx, reference,
+            fallback_cause_id=request.data.get('cause_id'),
+            fallback_contact=request.auth.contact if request.auth else None,
+            is_anonymous=request.data.get('is_anonymous', False),
         )
+        if not created:
+            return Response(
+                {'status': 'already_processed', 'donation': DonationSerializer(donation).data}
+            )
         return Response(
             {'status': 'success', 'donation': DonationSerializer(donation).data},
             status=status.HTTP_201_CREATED,

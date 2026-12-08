@@ -2,7 +2,8 @@ from django.contrib import admin
 from .models import (
     GalleryItem, VolunteerOpportunity, Testimonial, TeamMember,
     ImpactStat, ContactSubmission, VolunteerApplication,
-    JoinCentreRequest, NewsletterSubscriber,
+    JoinCentreRequest, NewsletterSubscriber, VolunteerShift, VolunteerSignup,
+    ServiceHours,
 )
 
 
@@ -23,9 +24,10 @@ class VolunteerOpportunityAdmin(admin.ModelAdmin):
 
 @admin.register(Testimonial)
 class TestimonialAdmin(admin.ModelAdmin):
-    list_display = ('name', 'role', 'is_published', 'order')
-    list_filter = ('is_published',)
-    search_fields = ('name', 'role')
+    list_display = ('name', 'role', 'source', 'status', 'is_published', 'order')
+    list_filter = ('is_published', 'source', 'status', 'theme', 'website_consent')
+    search_fields = ('name', 'role', 'title')
+    raw_id_fields = ('contact',)
     list_editable = ('order', 'is_published')
 
 
@@ -70,3 +72,23 @@ class NewsletterSubscriberAdmin(admin.ModelAdmin):
     list_display = ('email', 'is_active', 'subscribed_at')
     list_filter = ('is_active',)
     search_fields = ('email',)
+
+
+@admin.register(VolunteerShift)
+class VolunteerShiftAdmin(admin.ModelAdmin):
+    list_display = ('opportunity', 'starts_at', 'ends_at', 'capacity', 'is_cancelled', 'completed_at')
+    list_filter = ('is_cancelled', 'opportunity')
+
+
+@admin.register(VolunteerSignup)
+class VolunteerSignupAdmin(admin.ModelAdmin):
+    list_display = ('contact', 'shift', 'status', 'needs_transport', 'created_at')
+    list_filter = ('status',)
+    raw_id_fields = ('contact',)
+
+
+@admin.register(ServiceHours)
+class ServiceHoursAdmin(admin.ModelAdmin):
+    list_display = ('contact', 'title', 'date', 'hours', 'source', 'status')
+    list_filter = ('status', 'source')
+    raw_id_fields = ('contact', 'signup')

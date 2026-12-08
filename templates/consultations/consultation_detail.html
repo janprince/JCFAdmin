@@ -1,0 +1,145 @@
+{% extends "layouts/dashboard.html" %}
+
+{% block title %}Consultation #{{ c.pk }} | JCF Management{% endblock %}
+{% block page_title %}Consultation{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'dashboard:analytics' %}">Dashboard</a></li>
+<li class="breadcrumb-item"><a href="{% url 'consultations:consultation_list' %}">Consultations</a></li>
+<li class="breadcrumb-item active">#{{ c.pk }}</li>
+{% endblock %}
+
+{% block content %}
+<div class="row mt-3">
+    <div class="col-lg-7">
+        <div class="card">
+            <div class="card-body">
+                <div class="d-flex flex-wrap justify-content-between gap-2">
+                    <div>
+                        <h5 class="mb-1"><a href="{% url 'members:contact_detail' c.contact.pk %}" class="text-reset">{{ c.contact.full_name }}</a></h5>
+                        <p class="text-muted mb-0">
+                            {% if c.is_remote %}Video call{% else %}In person · {{ c.centre.name|default:"no centre" }}{% endif %}
+                            · {{ c.duration_minutes }} min · booked {{ c.get_source_display|lower }}
+                        </p>
+                    </div>
+                    <div>
+                        {% if c.status == "requested" or c.pending_start %}<span class="badge bg-danger-subtle text-danger fs-6">Needs action</span>
+                        {% elif c.status == "proposed" %}<span class="badge bg-warning-subtle text-warning fs-6">Waiting for member</span>
+                        {% else %}<span class="badge bg-secondary-subtle text-secondary fs-6">{{ c.get_status_display }}</span>{% endif %}
+                    </div>
+                </div>
+                <hr>
+                <dl class="row mb-0">
+                    <dt class="col-sm-4">Confirmed time</dt>
+                    <dd class="col-sm-8">{% if c.starts_at %}{{ c.starts_at|date:"l d F Y · H:i" }}{% else %}—{% endif %}</dd>
+                    <dt class="col-sm-4">Asked for</dt>
+                    <dd class="col-sm-8">{% if c.requested_start %}{{ c.requested_start|date:"l d F Y · H:i" }}{% if c.pending_start %} <span class="text-warning">(move — current time kept until you confirm)</span>{% endif %}{% else %}—{% endif %}</dd>
+                    {% if c.status == "proposed" %}
+                    <dt class="col-sm-4">You suggested</dt>
+                    <dd class="col-sm-8">{{ c.proposed_start|date:"l d F Y · H:i" }} — answer by {{ c.answer_by|date:"D d M · H:i" }}{% if c.proposal_note %}<div class="text-muted">“{{ c.proposal_note }}”</div>{% endif %}</dd>
+                    {% endif %}
+                    <dt class="col-sm-4">About</dt>
+                    <dd class="col-sm-8">{{ c.get_topic_display|default:"—" }}{% if c.first_time %} · first consultation{% endif %}</dd>
+                    <dt class="col-sm-4">Member’s note</dt>
+                    <dd class="col-sm-8">{{ c.note|default:"—"|linebreaksbr }}</dd>
+                    <dt class="col-sm-4">Contact on</dt>
+                    <dd class="col-sm-8">{{ c.contact_phone|default:c.contact.phone }}</dd>
+                    {% if c.status == "cancelled" %}
+                    <dt class="col-sm-4">Cancelled</dt>
+                    <dd class="col-sm-8">by {{ c.get_cancelled_by_display|lower }}{% if c.cancel_reason %} · {{ c.get_cancel_reason_display }}{% endif %}{% if c.cancel_note %} · “{{ c.cancel_note }}”{% endif %}</dd>
+                    {% endif %}
+                </dl>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header"><h5 class="card-title mb-0">History</h5></div>
+            <div class="card-body">
+                <ul class="list-unstyled mb-0">
+                    {% for e in events %}
+                    <li class="mb-2">
+                        <span class="fw-semibold">{{ e.get_kind_display }}</span>
+                        {% if e.starts_at %} · {{ e.starts_at|date:"D d M · H:i" }}{% endif %}
+                        <div class="fs-12 text-muted">{{ e.created_at|date:"D d M Y · H:i" }} · {% if e.actor == "member" %}member{% else %}{{ e.staff_user.email|default:"office" }}{% endif %}</div>
+                    </li>
+                    {% empty %}
+                    <li class="text-muted">No history yet.</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        {% if can_confirm %}
+        <div class="card">
+            <div class="card-header"><h5 class="card-title mb-0">{% if c.pending_start %}Confirm the move{% else %}Confirm this time{% endif %}</h5></div>
+            <div class="card-body">
+                <form method="post" action="{% url 'consultations:consultation_action' c.pk 'confirm' %}">
+                    {% csrf_token %}
+                    {% if c.is_remote %}
+                    <label class="form-label">Video link</label>{{ confirm_form.meeting_url }}
+                    <div class="fs-12 text-muted mb-2">Shown in the app from 15 minutes before.</div>
+                    {% else %}
+                    <label class="form-label">Where to go</label>{{ confirm_form.location_note }}
+                    {% endif %}
+                    <button type="submit" class="btn btn-success mt-2">Confirm {{ c.requested_start|date:"D d M · H:i" }}</button>
+                </form>
+                {% if c.pending_start %}
+                <form method="post" action="{% url 'consultations:consultation_action' c.pk 'decline' %}" class="mt-2">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-outline-secondary btn-sm">Keep the current time</button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
+        {% if is_active %}
+        <div class="card">
+            <div class="card-header"><h5 class="card-title mb-0">Suggest another time</h5></div>
+            <div class="card-body">
+                <form method="post" action="{% url 'consultations:consultation_action' c.pk 'propose' %}">
+                    {% csrf_token %}
+                    <label class="form-label">New time</label>{{ propose_form.starts_at }}
+                    <label class="form-label mt-2">Note to the member</label>{{ propose_form.note }}
+                    <label class="form-label mt-2">Answer by (optional)</label>{{ propose_form.answer_by }}
+                    <div class="fs-12 text-muted">The member must accept it. Without an answer, the request is released.</div>
+                    <button type="submit" class="btn btn-primary mt-2">Suggest</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header"><h5 class="card-title mb-0">Cancel or complete</h5></div>
+            <div class="card-body">
+                <form method="post" action="{% url 'consultations:consultation_action' c.pk 'cancel' %}" onsubmit="return confirm('Cancel this consultation? The member will be told.')">
+                    {% csrf_token %}
+                    <label class="form-label">Note to the member (optional)</label>{{ cancel_form.note }}
+                    <button type="submit" class="btn btn-outline-danger mt-2">Cancel consultation</button>
+                </form>
+                {% if c.status == "confirmed" %}
+                <form method="post" action="{% url 'consultations:consultation_action' c.pk 'complete' %}" class="mt-3">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-soft-success">Mark completed</button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="card">
+            <div class="card-header"><h5 class="card-title mb-0">Office details</h5></div>
+            <div class="card-body">
+                <form method="post" action="{% url 'consultations:consultation_action' c.pk 'details' %}">
+                    {% csrf_token %}
+                    <label class="form-label">Video link</label>{{ details_form.meeting_url }}
+                    <label class="form-label mt-2">Where to go</label>{{ details_form.location_note }}
+                    <label class="form-label mt-2">Consultant’s notes <span class="text-muted">(never shown to the member)</span></label>{{ details_form.staff_notes }}
+                    <button type="submit" class="btn btn-soft-primary mt-2">Save</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

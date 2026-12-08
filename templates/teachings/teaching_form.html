@@ -64,6 +64,30 @@
                             {{ form.order }}
                         </div>
                     </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Module</label>
+                            {{ form.module }}
+                            {% if form.module.errors %}<div class="text-danger fs-12 mt-1">{{ form.module.errors.0 }}</div>{% endif %}
+                            <div class="form-text">The section of the course this lesson sits in. Modules are edited on the series. The app orders a course by module, then by the order above.</div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Finish first (prerequisite)</label>
+                            {{ form.prerequisite }}
+                            <div class="form-text">The lesson to complete before this one opens. To lock a module until the previous one is done, point its first lesson at the previous module's last.</div>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Topics</label>
+                        <div class="d-flex flex-wrap gap-3">
+                            {% for choice in form.topics %}
+                            <div class="form-check">{{ choice.tag }}<label class="form-check-label" for="{{ choice.id_for_label }}">{{ choice.choice_label }}</label></div>
+                            {% empty %}
+                            <span class="text-muted small">No topics yet — <a href="{% url 'teachings:topic_create' %}">add one</a>.</span>
+                            {% endfor %}
+                        </div>
+                        <div class="form-text">The app's library filters by topic; the first is shown as the teaching's badge.</div>
+                    </div>
                     <hr>
                     <h6 class="text-muted">Media</h6>
                     <div class="row">
@@ -90,6 +114,97 @@
                             <label class="form-label">Duration (seconds)</label>
                             {{ form.duration_seconds }}
                         </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-5 mb-3">
+                            <label class="form-label">High-quality video (optional)</label>
+                            {{ form.media_file_high }}
+                            {% if form.media_file_high.errors %}<div class="text-danger fs-12 mt-1">{{ form.media_file_high.errors.0 }}</div>{% endif %}
+                            <div class="form-text">Offered as the "High" download for a video. The media file above is the "Standard" one.</div>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label d-block">Offline</label>
+                            <div class="form-check form-switch">
+                                {{ form.downloadable }}
+                                <label class="form-check-label" for="{{ form.downloadable.id_for_label }}">Allow downloads in the app</label>
+                            </div>
+                            <div class="form-text">Signed-in readers who may open it can keep it offline for 28 days.</div>
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label class="form-label">File sizes</label>
+                            <div class="small text-muted">
+                                Standard: {% if form.instance.media_size_bytes %}{{ form.instance.media_size_bytes|filesizeformat }}{% else %}—{% endif %}<br>
+                                High: {% if form.instance.media_high_size_bytes %}{{ form.instance.media_high_size_bytes|filesizeformat }}{% else %}—{% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Lesson type</label>
+                            {{ form.lesson_type }}
+                            <div class="form-text">Written opens the reader; a written teaching with an audio file also offers Listen.</div>
+                        </div>
+                        <div class="col-md-8 mb-3">
+                            <label class="form-label">Captions (WebVTT URL)</label>
+                            {{ form.captions_url }}
+                            {% if form.captions_url.errors %}<div class="text-danger fs-12 mt-1">{{ form.captions_url.errors.0 }}</div>{% endif %}
+                            <div class="form-text">A .vtt file for the video. The app shows a CC button only when this is set.</div>
+                        </div>
+                    </div>
+                    <hr>
+                    <h6 class="text-muted">Written teaching</h6>
+                    <div class="mb-3">
+                        <label class="form-label">Body (Markdown)</label>
+                        {{ form.body }}
+                        <div class="form-text">Blank line between paragraphs; <code># </code> heading, <code>&gt; </code> quote, <code>- </code> list, <code>**bold**</code>, <code>*italic*</code>. HTML is shown as plain text. Read time is worked out from the word count.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Translation of</label>
+                        {{ form.translation_of }}
+                        {% if form.translation_of.errors %}<div class="text-danger fs-12 mt-1">{{ form.translation_of.errors.0 }}</div>{% endif %}
+                        <div class="form-text">Pick the original when this is the same teaching in another language. The app then offers "Also in …".</div>
+                    </div>
+                    <hr>
+                    <h6 class="text-muted">Chapters</h6>
+                    <p class="text-muted small">Titled points in the video or audio. The app lists them under the description; tapping one starts playback there. Leave empty when there are none.</p>
+                    {{ chapters.management_form }}
+                    {% if chapters.non_form_errors %}<div class="text-danger fs-12 mb-2">{{ chapters.non_form_errors.0 }}</div>{% endif %}
+                    <div class="table-responsive mb-3">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead><tr><th style="width: 90px">Order</th><th style="width: 160px">Starts at (seconds)</th><th>Title</th><th style="width: 70px">Delete</th></tr></thead>
+                            <tbody>
+                                {% for chapter in chapters %}
+                                <tr>
+                                    <td>{{ chapter.id }}{{ chapter.order }}</td>
+                                    <td>{{ chapter.at_seconds }}{% if chapter.at_seconds.errors %}<div class="text-danger fs-12">{{ chapter.at_seconds.errors.0 }}</div>{% endif %}</td>
+                                    <td>{{ chapter.title }}{% if chapter.title.errors %}<div class="text-danger fs-12">{{ chapter.title.errors.0 }}</div>{% endif %}</td>
+                                    <td>{% if chapter.instance.pk %}{{ chapter.DELETE }}{% endif %}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    <hr>
+                    <h6 class="text-muted">Resources</h6>
+                    <p class="text-muted small">Worksheets, links and audio listed under the lesson in the app. Upload a file (PDF or audio) or give a link — one or the other. They open only for people who can open this teaching.</p>
+                    {{ resources.management_form }}
+                    {% if resources.non_form_errors %}<div class="text-danger fs-12 mb-2">{{ resources.non_form_errors.0 }}</div>{% endif %}
+                    <div class="table-responsive mb-3">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead><tr><th style="width: 80px">Order</th><th>Title</th><th style="width: 110px">Kind</th><th>File</th><th>Link</th><th style="width: 70px">Delete</th></tr></thead>
+                            <tbody>
+                                {% for resource in resources %}
+                                <tr>
+                                    <td>{{ resource.id }}{{ resource.order }}</td>
+                                    <td>{{ resource.title }}{% if resource.title.errors %}<div class="text-danger fs-12">{{ resource.title.errors.0 }}</div>{% endif %}{% if resource.non_field_errors %}<div class="text-danger fs-12">{{ resource.non_field_errors.0 }}</div>{% endif %}</td>
+                                    <td>{{ resource.kind }}</td>
+                                    <td>{{ resource.file }}</td>
+                                    <td>{{ resource.url }}{% if resource.url.errors %}<div class="text-danger fs-12">{{ resource.url.errors.0 }}</div>{% endif %}</td>
+                                    <td>{% if resource.instance.pk %}{{ resource.DELETE }}{% endif %}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
                     </div>
                     <button type="submit" class="btn btn-primary">Save</button>
                     <a href="{% url 'teachings:teaching_list' %}" class="btn btn-outline-secondary">Cancel</a>

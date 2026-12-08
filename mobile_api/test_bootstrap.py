@@ -58,16 +58,14 @@ class BootstrapTests(TestCase):
                     'initial_route'):
             self.assertIn(key, body)
 
-    def test_a_contact_approved_by_the_member_flag_is_a_student(self):
-        # There is no member tier any more. `is_member` is a CRM flag and
-        # still means approved, so the app reports the one signed-in tier.
+    def test_a_member_is_reported_as_a_member(self):
         contact = make_contact('+233700000001', is_member=True)
         body = self.client.get(self.url, **self.auth(contact)).json()
         self.assertTrue(body['session']['authenticated'])
-        self.assertEqual(body['session']['user_type'], 'student')
+        self.assertEqual(body['session']['user_type'], 'member')
 
     def test_a_student_is_reported_as_a_student(self):
-        contact = make_contact('+233700000002', is_student=True)
+        contact = make_contact('+233700000002', is_member=True, is_student=True)
         body = self.client.get(self.url, **self.auth(contact)).json()
         self.assertEqual(body['session']['user_type'], 'student')
 
@@ -135,3 +133,22 @@ class BootstrapTests(TestCase):
         self.assertTrue(body['enabled'])
         self.assertIsNone(body['title'])
         self.assertIsNone(body['message'])
+        self.assertIsNone(body['expected_back'])
+
+    @override_settings(MOBILE_MAINTENANCE=True,
+                       MOBILE_MAINTENANCE_UNTIL='2026-12-04T14:30:00Z')
+    def test_maintenance_reports_when_it_is_expected_back(self):
+        body = self.client.get(self.url).json()['maintenance']
+        self.assertEqual(body['expected_back'], '2026-12-04T14:30:00+00:00')
+
+    @override_settings(MOBILE_MAINTENANCE=True,
+                       MOBILE_MAINTENANCE_UNTIL='2026-12-04 14:30')
+    def test_expected_back_without_a_zone_is_read_as_utc(self):
+        body = self.client.get(self.url).json()['maintenance']
+        self.assertEqual(body['expected_back'], '2026-12-04T14:30:00+00:00')
+
+    @override_settings(MOBILE_MAINTENANCE=True,
+                       MOBILE_MAINTENANCE_UNTIL='after lunch')
+    def test_unreadable_expected_back_is_left_out(self):
+        body = self.client.get(self.url).json()['maintenance']
+        self.assertIsNone(body['expected_back'])

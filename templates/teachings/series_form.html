@@ -26,6 +26,17 @@
                     </div>
                     <div class="row">
                         <div class="col-md-6 mb-3">
+                            <label class="form-label">Category</label>
+                            {{ form.category }}{{ form.category.errors }}
+                            <div class="form-text">The app's course chips, and its fallback artwork when there is no cover.</div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Facilitator</label>
+                            {{ form.facilitator }}{{ form.facilitator.errors }}
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
                             <label class="form-label">Cover image</label>
                             {{ form.cover }}{{ form.cover.errors }}
                         </div>
@@ -39,6 +50,42 @@
                                 <label class="form-check-label">Published</label>
                             </div>
                         </div>
+                    </div>
+                    <div class="mb-2 form-check">
+                        {{ form.is_recommended }}
+                        <label class="form-check-label">Recommended</label>
+                        <div class="form-text">Eligible for the app's Recommended for you row.</div>
+                    </div>
+                    <div class="mb-3 form-check">
+                        {{ form.start_here }}
+                        <label class="form-check-label">Start here</label>
+                        <div class="form-text">The course the Learn tab suggests first. Only one series has it — ticking it here clears it elsewhere. Without one, the first recommended series is used.</div>
+                    </div>
+                    <hr>
+                    <h6 class="text-muted">Modules</h6>
+                    <p class="text-muted small">The sections of the course, in order. Pick a lesson's module on the teaching form. A course without modules shows its lessons as one list. The app's audience badge (Free / Students) comes from the lessons' access tiers.</p>
+                    <p class="text-muted small">Each module is a <strong>level</strong> on a student's journey. A level is complete when every lesson in it is done, plus the practice days and the reflection lesson when set. A reflection lesson can be picked once it is saved in this course. To lock a level until the one before it is done, set its first lesson's "Finish first" to the previous level's last lesson.</p>
+                    {{ modules.management_form }}
+                    {% if modules.non_form_errors %}<div class="text-danger fs-12 mb-2">{{ modules.non_form_errors.0 }}</div>{% endif %}
+                    <div class="table-responsive mb-3">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead><tr><th style="width: 80px">Order</th><th>Title</th><th>Summary</th><th>Description</th><th style="width: 90px">Practice days</th><th>Reflection</th><th>Icon</th><th style="width: 90px">Published</th><th style="width: 70px">Delete</th></tr></thead>
+                            <tbody>
+                                {% for module in modules %}
+                                <tr>
+                                    <td>{{ module.id }}{{ module.order }}</td>
+                                    <td>{{ module.title }}{% if module.title.errors %}<div class="text-danger fs-12">{{ module.title.errors.0 }}</div>{% endif %}{% if module.non_field_errors %}<div class="text-danger fs-12">{{ module.non_field_errors.0 }}</div>{% endif %}</td>
+                                    <td>{{ module.summary }}</td>
+                                    <td>{{ module.description }}</td>
+                                    <td>{{ module.required_practice_days }}</td>
+                                    <td>{{ module.reflection_lesson }}{% if module.reflection_lesson.errors %}<div class="text-danger fs-12">{{ module.reflection_lesson.errors.0 }}</div>{% endif %}</td>
+                                    <td>{{ module.icon }}</td>
+                                    <td>{{ module.is_published }}</td>
+                                    <td>{% if module.instance.pk %}{{ module.DELETE }}{% endif %}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
                     </div>
                     <button type="submit" class="btn btn-primary">Save</button>
                     <a href="{% url 'teachings:series_list' %}" class="btn btn-outline-secondary">Cancel</a>

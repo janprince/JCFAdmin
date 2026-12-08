@@ -12,6 +12,8 @@ class MemberSerializer(serializers.ModelSerializer):
     class Meta:
         model = Contact
         fields = [
+            # Both flags: is_member is the account, is_student is what
+            # opens private material. The server still decides access.
             'id', 'full_name', 'email', 'phone', 'gender',
             'is_member', 'is_student', 'is_active', 'centre',
         ]

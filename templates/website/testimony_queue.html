@@ -1,0 +1,41 @@
+{% extends "layouts/dashboard.html" %}
+
+{% block title %}Testimony moderation | JCF Management{% endblock %}
+{% block page_title %}Testimony moderation{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'dashboard:analytics' %}">Dashboard</a></li>
+<li class="breadcrumb-item active">Testimony moderation</li>
+{% endblock %}
+
+{% block content %}
+<div class="row mt-3"><div class="col-12">
+    <ul class="nav nav-pills mb-3">
+        <li class="nav-item"><a class="nav-link {% if tab == 'waiting' %}active{% endif %}" href="?tab=waiting">To review ({{ counts.waiting }})</a></li>
+        <li class="nav-item"><a class="nav-link {% if tab == 'writer' %}active{% endif %}" href="?tab=writer">With the writer ({{ counts.writer }})</a></li>
+        <li class="nav-item"><a class="nav-link {% if tab == 'published' %}active{% endif %}" href="?tab=published">Published ({{ counts.published }})</a></li>
+        <li class="nav-item"><a class="nav-link {% if tab == 'closed' %}active{% endif %}" href="?tab=closed">Declined &amp; withdrawn ({{ counts.closed }})</a></li>
+    </ul>
+    <div class="card"><div class="card-body">
+        <p class="text-muted small">Testimonies shared in the app. Read every one first. You may suggest a shorter version; the writer approves it before it goes live. Website use needs the writer's consent, shown below.</p>
+        <div class="table-responsive">
+            <table class="table table-hover table-centered mb-0">
+                <thead class="bg-light bg-opacity-50"><tr><th>Title</th><th>Writer</th><th>Shown as</th><th>Theme</th><th>Website</th><th>Status</th><th>Sent</th></tr></thead>
+                <tbody>
+                {% for t in rows %}
+                <tr>
+                    <td><a href="{% url 'website:testimony_review' t.pk %}">{{ t.title }}</a></td>
+                    <td>{{ t.contact.full_name|default:"—" }}</td>
+                    <td>{{ t.name }}{% if t.name_display == 'anonymous' %} <span class="badge bg-secondary-subtle text-secondary">Anonymous</span>{% endif %}</td>
+                    <td>{{ t.get_theme_display }}</td>
+                    <td>{% if t.website_consent %}<span class="badge bg-success-subtle text-success">Yes</span>{% else %}No{% endif %}</td>
+                    <td>{{ t.get_status_display }}</td>
+                    <td>{{ t.created_at|date:"j M Y" }}</td>
+                </tr>
+                {% empty %}<tr><td colspan="7" class="text-muted">Nothing here.</td></tr>{% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div></div>
+</div></div>
+{% endblock %}

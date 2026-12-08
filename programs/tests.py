@@ -19,7 +19,7 @@ class ProgramsDashboardTests(APITestCase):
         self.client.force_login(self.staff)
         self.member = Contact.objects.create(
             full_name='Ama Member', phone='+233200000001',
-            email='ama@example.com', is_active=True, is_member=True)
+            email='ama@example.com', is_active=True, is_member=True, is_student=True)
 
     def _member_headers(self):
         token = MobileToken.issue(self.member)
@@ -30,6 +30,7 @@ class ProgramsDashboardTests(APITestCase):
             'title': 'Annual Retreat', 'year': 2027,
             'description': 'Ten days of silence.',
             'audience': 'students', 'currency': 'GHS',
+            'program_type': 'retreat', 'max_people_per_registration': 4,
             'is_published': 'on',
             'form_schema_text': json.dumps([
                 {'name': 'emergency_contact', 'label': 'Emergency contact',
@@ -51,7 +52,7 @@ class ProgramsDashboardTests(APITestCase):
         })
         self.client.post(reverse('programs:tier_add', args=[program.pk]), {
             'name': 'Standard room', 'price_per_person': '150',
-            'total_rooms': 10, 'order': 0,
+            'total_rooms': 10, 'beds_per_room': 1, 'order': 0,
         })
 
         api = self.client.get(
@@ -80,7 +81,8 @@ class ProgramsDashboardTests(APITestCase):
 
         reg = self.client.post(
             f'/api/mobile/v1/programs/{program.slug}/register/',
-            {'quantity': 2, 'answers': {'emergency_contact': 'Kwame 024'}},
+            {'quantity': 2, 'answers': {'emergency_contact': 'Kwame 024'},
+             'consent': {'guidelines': True, 'cancellation_policy': True}},
             format='json', **self._member_headers())
         self.assertEqual(reg.status_code, 201, reg.data)
 
@@ -96,7 +98,8 @@ class ProgramsDashboardTests(APITestCase):
             total_rooms=5, rooms_confirmed=1)
         registration = Registration.objects.create(
             program=program, contact=self.member, quantity=1,
-            accommodation_tier=tier, status=Registration.Status.CONFIRMED)
+            accommodation_tier=tier, status=Registration.Status.CONFIRMED,
+            rooms_reserved=1)
         registration.assign_reference()
 
         self.client.post(

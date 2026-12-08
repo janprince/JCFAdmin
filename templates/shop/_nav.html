@@ -1,0 +1,9 @@
+<ul class="nav nav-pills mt-3 gap-1">
+    <li class="nav-item"><a class="nav-link {% if nav == 'orders' %}active{% endif %}" href="{% url 'shop:order_list' %}">Orders</a></li>
+    <li class="nav-item"><a class="nav-link {% if nav == 'pickup' %}active{% endif %}" href="{% url 'shop:pickup_desk' %}">Pickup desk</a></li>
+    <li class="nav-item"><a class="nav-link {% if nav == 'refunds' %}active{% endif %}" href="{% url 'shop:refunds' %}">Refunds due</a></li>
+    <li class="nav-item"><a class="nav-link {% if nav == 'products' %}active{% endif %}" href="{% url 'shop:product_list' %}">Products</a></li>
+    <li class="nav-item"><a class="nav-link" href="{% url 'shop:category_list' %}">Categories</a></li>
+    <li class="nav-item"><a class="nav-link" href="{% url 'shop:zone_list' %}">Delivery zones</a></li>
+    <li class="nav-item"><a class="nav-link" href="{% url 'shop:pickup_centre_list' %}">Pickup centres</a></li>
+</ul>

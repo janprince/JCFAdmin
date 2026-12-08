@@ -42,6 +42,7 @@
                                 <td>
                                     {% if s.is_published %}<span class="badge bg-success">Live in app</span>
                                     {% else %}<span class="badge bg-secondary">Hidden</span>{% endif %}
+                                    {% if s.start_here %}<span class="badge bg-primary">Start here</span>{% endif %}
                                 </td>
                                 <td class="text-end">
                                     <a href="{% url 'teachings:series_update' s.pk %}" class="btn btn-sm btn-soft-secondary">Edit</a>

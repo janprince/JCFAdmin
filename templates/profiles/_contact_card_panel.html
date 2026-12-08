@@ -1,0 +1,19 @@
+{# Profile & membership panel on the contact page (design 20). #}
+<div class="card">
+    <div class="card-header"><h5 class="card-title mb-0">App profile &amp; card</h5></div>
+    <div class="card-body">
+        {% with p=contact.app_profile %}
+        {% if p.photo %}<img src="{% url 'profiles:contact_photo' contact.pk %}" alt="Photo of {{ contact.full_name }}" style="width:80px;height:80px;object-fit:cover;border-radius:50%" class="mb-2">{% endif %}
+        <div class="mb-2"><span class="text-muted">Membership number:</span> {{ p.membership_number|default:"none yet" }}</div>
+        <div class="mb-2"><span class="text-muted">Card QR:</span> {% if p.card_revoked %}<span class="text-danger">stopped</span>{% else %}working{% endif %}</div>
+        <div class="mb-3"><span class="text-muted">Centre leader may contact:</span> {% if p %}{{ p.leader_may_contact|yesno:"yes,no" }}{% else %}yes{% endif %}</div>
+        <form method="post" action="{% url 'profiles:card_action' contact.pk %}" class="d-flex flex-wrap gap-2">{% csrf_token %}
+            {% if not p.membership_number %}<button class="btn btn-sm btn-primary" name="action" value="issue_number">Issue number</button>{% endif %}
+            <button class="btn btn-sm btn-outline-primary" name="action" value="reissue_card">Reissue card QR</button>
+            {% if not p.card_revoked %}<button class="btn btn-sm btn-outline-danger" name="action" value="revoke_card">Stop card QR</button>{% endif %}
+            {% if p.photo %}<button class="btn btn-sm btn-outline-danger" name="action" value="remove_photo">Remove photo</button>{% endif %}
+        </form>
+        <a class="d-block mt-3" href="{% url 'profiles:change_queue' %}">Profile change requests</a>
+        {% endwith %}
+    </div>
+</div>

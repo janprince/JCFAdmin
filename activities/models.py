@@ -13,17 +13,34 @@ from django.utils import timezone
 
 
 class Activity(models.Model):
+    """One dated happening — and, since the events calendar (design 8,
+    D-14), the one source for every event the app shows: centre
+    gatherings, online sessions, programme dates and special days."""
+
+    class Category(models.TextChoices):
+        """The calendar's colour and legend (design 8.1, D-234).
+
+        Blank on the form means "work it out": a programme link makes it a
+        programme event, an online-only format an online one, anything
+        else a centre gathering. Special days are always chosen."""
+        CENTRE = 'centre', 'Centre gathering'
+        ONLINE = 'online', 'Online session'
+        PROGRAMME = 'programme', 'Programme'
+        SPECIAL_DAY = 'special_day', 'Special day'
+
     class Kind(models.TextChoices):
         LIVE = 'live', 'Live session'
         PRACTICE = 'practice', 'Group practice'
         GATHERING = 'gathering', 'Gathering / other'
 
     class Audience(models.TextChoices):
-        # Two tiers: guests and signed-in students. The old MEMBERS value
-        # is gone and its rows were migrated to STUDENTS, never to PUBLIC,
-        # so nothing gated quietly became visible to everyone.
+        # Three tiers, matching who may open what:
+        #   public   — everyone, signed in or not
+        #   members  — signed-in members and students
+        #   students — private; students only
         PUBLIC = 'public', 'Public (everyone)'
-        STUDENTS = 'students', 'Signed-in students only'
+        MEMBERS = 'members', 'Members & students'
+        STUDENTS = 'students', 'Private (students only)'
 
     class ActivityType(models.TextChoices):
         """What the activity *is* — the badge on the card, and the
@@ -87,6 +104,59 @@ class Activity(models.Model):
         max_length=64, blank=True,
         help_text='Packaged artwork the app falls back to, e.g. "retreat".')
 
+    # --- events calendar (design 8, D-14, D-234–D-237) ---
+    category = models.CharField(
+        max_length=12, choices=Category.choices, blank=True,
+        help_text='Blank = worked out on save (programme link → Programme, '
+                  'online only → Online, otherwise Centre).')
+    centre = models.ForeignKey(
+        'centres.Centre', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='activities',
+        help_text='The hosting centre. Blank = foundation-wide.')
+    program = models.ForeignKey(
+        'programs.Program', on_delete=models.SET_NULL, null=True,
+        blank=True, related_name='activities',
+        help_text='A programme this event belongs to (a session or a date '
+                  'of it). Makes it a Programme event.')
+    repeats_weekly = models.BooleanField(
+        default=False,
+        help_text='Repeats every week on the same weekday and time, from '
+                  'the start date.')
+    repeats_yearly = models.BooleanField(
+        default=False,
+        help_text='Repeats every year on the same date (special days).')
+    repeat_until = models.DateField(
+        null=True, blank=True,
+        help_text='Last date a repeating event happens. Blank = no end.')
+    online_url = models.URLField(
+        blank=True,
+        help_text='Joining link for online or hybrid events. Only sent to '
+                  'people who may attend (and, when registration is '
+                  'required, who are registered).')
+
+    # --- online sessions: Q&A & meetings (design 10, D-17, D-249) ---
+    session_type = models.CharField(
+        max_length=16, blank=True,
+        choices=[('qa', 'Online Q&A'), ('meeting', 'Online meeting'),
+                 ('study_circle', 'Study circle')],
+        help_text='How the app lists an online session. Blank = worked out '
+                  '(questions open → Q&A, otherwise meeting).')
+    questions_enabled = models.BooleanField(
+        default=False,
+        help_text='Members may send questions ahead of and during the '
+                  'session. Staff review each one before it is shown.')
+    meeting_id = models.CharField(
+        max_length=64, blank=True,
+        help_text='Shown with the passcode only to people who may attend, '
+                  'from 15 minutes before the start.')
+    meeting_passcode = models.CharField(max_length=64, blank=True)
+    recording_url = models.URLField(
+        blank=True,
+        help_text='Recording of an outside meeting (an in-app stream uses '
+                  'its own replay). Only sent to people who may attend.')
+    recording_duration_seconds = models.PositiveIntegerField(
+        null=True, blank=True)
+
     # --- registration ---
     registration_required = models.BooleanField(default=False)
     capacity = models.PositiveIntegerField(
@@ -135,9 +205,48 @@ class Activity(models.Model):
         # (starts_at, id) stays intact.
         self.ends_at = self.starts_at + timedelta(
             minutes=self.duration_minutes)
+        if not self.category:
+            self.category = self.derived_category()
+        if self.category == self.Category.SPECIAL_DAY:
+            # Special days are set by the foundation and appear in
+            # everyone's calendar, signed in or not (D-203).
+            self.audience = self.Audience.PUBLIC
+            self.all_day = True
+        if self.repeats_yearly and self.repeats_weekly:
+            self.repeats_weekly = False
         if (update_fields := kwargs.get('update_fields')) is not None:
-            kwargs['update_fields'] = {*update_fields, 'ends_at'}
+            kwargs['update_fields'] = {
+                *update_fields, 'ends_at', 'category', 'audience',
+                'all_day', 'repeats_weekly'}
         super().save(*args, **kwargs)
+
+    def derived_category(self):
+        """What a blank category becomes (D-234)."""
+        if self.program_id:
+            return self.Category.PROGRAMME
+        if self.activity_format == self.Format.ONLINE:
+            return self.Category.ONLINE
+        return self.Category.CENTRE
+
+    @property
+    def is_recurring(self):
+        return self.repeats_weekly or self.repeats_yearly
+
+    def recurrence_text(self):
+        """English summary for the dashboard and as the API's fallback —
+        the app writes its own, localised, from `recurrence`."""
+        local = timezone.localtime(self.starts_at)
+        if self.repeats_weekly:
+            text = f'Every {local:%A}'
+            if not self.all_day:
+                text += f' · {local:%H:%M}'
+        elif self.repeats_yearly:
+            text = f'Every year on {local.day} {local:%B}'
+        else:
+            return ''
+        if self.repeat_until:
+            text += f' · until {self.repeat_until:%d %b %Y}'
+        return text
 
     @property
     def is_online(self):
@@ -283,3 +392,5 @@ class ActivitySave(models.Model):
 
 # Live streaming models live in their own module for readability.
 from .live_models import *  # noqa: E402,F401,F403
+# Online Q&A & meetings (design 10): RSVPs, questions, attendance.
+from .session_models import *  # noqa: E402,F401,F403

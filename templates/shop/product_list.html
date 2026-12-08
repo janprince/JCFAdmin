@@ -1,0 +1,42 @@
+{% extends "layouts/dashboard.html" %}
+{% block title %}Shop products | JCF Management{% endblock %}
+{% block page_title %}JCF Organic products{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'dashboard:analytics' %}">Dashboard</a></li>
+<li class="breadcrumb-item active">Shop products</li>
+{% endblock %}
+{% block content %}
+{% include "shop/_nav.html" with nav='products' %}
+<div class="card mt-3">
+    <div class="card-header d-flex justify-content-between align-items-center gap-2">
+        <form method="get" class="d-flex gap-2">
+            <input type="search" name="q" value="{{ search_query }}" class="form-control" placeholder="Search products">
+            <select name="category" class="form-select">
+                <option value="">All categories</option>
+                {% for c in categories %}<option value="{{ c.pk }}" {% if selected_category == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+            </select>
+            <button class="btn btn-light">Filter</button>
+        </form>
+        <a href="{% url 'shop:product_create' %}" class="btn btn-primary btn-sm"><i class="ti ti-plus me-1"></i>Add product</a>
+    </div>
+    <div class="card-body p-0">
+        <table class="table table-hover mb-0">
+            <thead class="bg-light bg-opacity-50"><tr><th>Product</th><th>Category</th><th>Sizes · price · stock</th><th>Photos</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+            {% for p in products %}
+            <tr>
+                <td class="fw-semibold">{{ p.title }}{% if p.is_fresh %} <span class="badge bg-success-subtle text-success">Fresh · pickup only</span>{% endif %}</td>
+                <td>{{ p.category }}</td>
+                <td>{% for v in p.variants.all %}<div class="small">{{ v.label }} · GHS {{ v.price|floatformat:2 }} · {% if v.stock %}{{ v.stock }} left{% else %}<span class="text-danger">sold out</span>{% endif %}</div>{% empty %}<span class="text-muted small">No sizes</span>{% endfor %}</td>
+                <td>{{ p.images.all|length }}</td>
+                <td>{% if p.is_published %}<span class="badge bg-success-subtle text-success">Published</span>{% else %}<span class="badge bg-secondary-subtle text-secondary">Hidden</span>{% endif %}</td>
+                <td class="text-end"><a href="{% url 'shop:product_update' p.pk %}" class="btn btn-sm btn-soft-info"><i class="ti ti-pencil"></i></a></td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="6" class="text-center text-muted py-3">No products yet.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

@@ -10,6 +10,14 @@ urlpatterns = [
     path('<int:pk>/', views.CauseDetailView.as_view(), name='cause_detail'),
     path('<int:pk>/edit/', views.CauseUpdateView.as_view(), name='cause_update'),
     path('<int:pk>/delete/', views.CauseDeleteView.as_view(), name='cause_delete'),
+    path('<int:pk>/updates/add/', views.cause_update_add, name='cause_update_add'),
+    path('<int:pk>/updates/<int:update_pk>/delete/', views.cause_update_delete, name='cause_update_delete'),
+
+    # Monthly partnerships and plans (section 18)
+    path('monthly/', views.MonthlyGiftListView.as_view(), name='monthly_list'),
+    path('plans/', views.GivingPlanListView.as_view(), name='plan_list'),
+    path('plans/add/', views.GivingPlanCreateView.as_view(), name='plan_create'),
+    path('plans/<int:pk>/edit/', views.GivingPlanUpdateView.as_view(), name='plan_update'),
 
     # Donations
     path('donations/', views.DonationListView.as_view(), name='donation_list'),

@@ -131,3 +131,63 @@ class SearchQuery(models.Model):
 
     def __str__(self):
         return self.term
+
+
+class SavedItem(models.Model):
+    """Something a signed-in person saved for later (design 5.5, 5.22).
+
+    One table for every kind, so the Saved screen can list teachings,
+    chants and playlists together without a model per kind. `object_id`
+    points into the kind's own table; a row whose object has gone is
+    skipped when listed rather than shown broken.
+    """
+
+    # Inspirations, activities and live replays keep their own save
+    # tables (InspirationSave, ActivitySave, LiveSave); `saved/` lists
+    # them alongside these (D-147).
+    class Kind(models.TextChoices):
+        TEACHING = 'teaching', 'Teaching'
+        # Any music.Track — chant, song, instrumental or sleep. Was
+        # 'chant' before tracks existed; nothing was ever saved under it.
+        TRACK = 'track', 'Track'
+        PLAYLIST = 'playlist', 'Playlist'
+
+    contact = models.ForeignKey(
+        Contact, on_delete=models.CASCADE, related_name='saved_items')
+    kind = models.CharField(max_length=16, choices=Kind.choices)
+    object_id = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['contact', 'kind', 'object_id'],
+                name='unique_saved_item'),
+        ]
+        indexes = [models.Index(fields=['contact', 'kind'])]
+
+    def __str__(self):
+        return f'{self.contact_id} saved {self.kind} {self.object_id}'
+
+
+class ContentPreference(models.Model):
+    """Which languages a person wants teachings in (design 5.27).
+
+    Separate from the app language: someone can read the app in French
+    and listen to teachings in Twi. Guests keep the same choice on the
+    device only.
+    """
+
+    contact = models.OneToOneField(
+        Contact, on_delete=models.CASCADE, related_name='content_preference')
+    # Teaching.Language values, e.g. ["english", "twi"]. Empty = all.
+    languages = models.JSONField(default=list, blank=True)
+    fallback_english = models.BooleanField(
+        default=True,
+        help_text='Also show English teachings when one is not in the '
+                  'chosen languages.')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f'{self.contact_id}: {", ".join(self.languages) or "all"}'

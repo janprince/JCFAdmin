@@ -1,0 +1,46 @@
+{% extends "layouts/dashboard.html" %}
+{% block title %}Data requests | JCF Management{% endblock %}
+{% block page_title %}Data requests{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'dashboard:analytics' %}">Dashboard</a></li>
+<li class="breadcrumb-item active">Data requests</li>
+{% endblock %}
+{% block content %}
+<div class="card mt-3">
+    <div class="card-body">
+        <p class="text-muted">Members' data-rights requests from the app (design 21). Each must be handled within 30 days: a data export is an emailed summary of what JCF holds (D-89); an account deletion closes the app account, while gift and order records are kept as the law requires (D-88).</p>
+        <ul class="nav nav-tabs mb-3">
+            {% for key, label in tabs %}
+            <li class="nav-item"><a class="nav-link {% if tab == key %}active{% endif %}" href="?tab={{ key }}">{{ label }}{% for k, n in open_counts.items %}{% if k == key and n %} <span class="badge bg-primary">{{ n }}</span>{% endif %}{% endfor %}</a></li>
+            {% endfor %}
+        </ul>
+        <ul class="nav nav-pills mb-3">
+            {% for value, label in statuses %}
+            <li class="nav-item"><a class="nav-link {% if status == value %}active{% endif %}" href="?tab={{ tab }}&status={{ value }}">{{ label }}</a></li>
+            {% endfor %}
+        </ul>
+        <table class="table table-hover align-middle">
+            <thead class="bg-light bg-opacity-50"><tr><th>Asked</th><th>Contact</th><th>Status</th><th>Due by</th><th></th></tr></thead>
+            <tbody>
+            {% for r in rows %}
+            <tr>
+                <td>{{ r.created_at|date:"d M Y, H:i" }}</td>
+                <td><a href="{% url 'members:contact_detail' r.contact_id %}">{{ r.contact.full_name }}</a></td>
+                <td>{{ r.get_status_display }}</td>
+                <td>{{ r.due_by|date:"d M Y" }}{% if r.is_overdue %} <span class="badge bg-danger">Overdue</span>{% endif %}</td>
+                <td class="text-end"><a class="btn btn-sm btn-primary" href="{% url 'support:request_detail' tab r.pk %}">{% if r.is_open %}Handle{% else %}View{% endif %}</a></td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5" class="text-center text-muted py-3">Nothing here.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% if is_paginated %}
+        <nav><ul class="pagination">
+            {% if page_obj.has_previous %}<li class="page-item"><a class="page-link" href="?tab={{ tab }}&status={{ status }}&page={{ page_obj.previous_page_number }}">Previous</a></li>{% endif %}
+            {% if page_obj.has_next %}<li class="page-item"><a class="page-link" href="?tab={{ tab }}&status={{ status }}&page={{ page_obj.next_page_number }}">Next</a></li>{% endif %}
+        </ul></nav>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

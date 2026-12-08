@@ -14,7 +14,7 @@
     <div class="col-xl-6">
         <div class="card">
             <div class="card-body">
-                <form method="post">
+                <form method="post" enctype="multipart/form-data">
                     {% csrf_token %}
                     <div class="mb-3">
                         <label class="form-label">Name <span class="text-danger">*</span></label>
@@ -30,6 +30,70 @@
                         <label class="form-label">Centre</label>
                         {{ form.centre }}
                         {{ form.centre.errors }}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Type</label>
+                        {{ form.kind }}
+                        
+                        {{ form.kind.errors }}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Picture</label>
+                        {{ form.image }}
+                        <div class="form-text">Public: shown on the group card in the app.</div>
+                        {{ form.image.errors }}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Room or place</label>
+                        {{ form.location }}
+                        
+                        {{ form.location.errors }}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Meets on</label>
+                        {{ form.meeting_weekday }}
+                        
+                        {{ form.meeting_weekday.errors }}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Starts</label>
+                        {{ form.meeting_start }}
+                        <div class="form-text">Centre's local time.</div>
+                        {{ form.meeting_start.errors }}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Ends</label>
+                        {{ form.meeting_end }}
+                        
+                        {{ form.meeting_end.errors }}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Rhythm note</label>
+                        {{ form.meeting_note }}
+                        <div class="form-text">Instead of a weekly day, e.g. "First Saturday".</div>
+                        {{ form.meeting_note.errors }}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Led by (shown in the app)</label>
+                        {{ form.leader_name }}
+                        
+                        {{ form.leader_name.errors }}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Leaders who approve requests</label>
+                        {{ form.leaders }}
+                        <div class="form-text">Leave empty for staff with group permission only (D-50).</div>
+                        {{ form.leaders.errors }}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">WhatsApp group link</label>
+                        {{ form.whatsapp_link }}
+                        <div class="form-text">Shown to approved members only.</div>
+                        {{ form.whatsapp_link.errors }}
+                    </div>
+                    <div class="form-check mb-3">
+                        {{ form.is_online }}
+                        <label class="form-check-label">Meets online</label>
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Capacity</label>

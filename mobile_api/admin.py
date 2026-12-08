@@ -17,3 +17,19 @@ class MobileTokenAdmin(admin.ModelAdmin):
     list_filter = ('revoked',)
     search_fields = ('contact__full_name',)
     readonly_fields = ('access_token', 'refresh_token', 'created_at', 'last_used_at')
+
+
+from .models import ContentPreference, SavedItem  # noqa: E402
+
+
+@admin.register(SavedItem)
+class SavedItemAdmin(admin.ModelAdmin):
+    list_display = ('contact', 'kind', 'object_id', 'created_at')
+    list_filter = ('kind',)
+    search_fields = ('contact__full_name',)
+
+
+@admin.register(ContentPreference)
+class ContentPreferenceAdmin(admin.ModelAdmin):
+    list_display = ('contact', 'languages', 'fallback_english', 'updated_at')
+    search_fields = ('contact__full_name',)

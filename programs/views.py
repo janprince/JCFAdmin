@@ -7,8 +7,9 @@ from django.urls import reverse, reverse_lazy
 from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, DetailView, ListView, UpdateView
 
-from .forms import CostItemForm, ProgramForm, TierForm
-from .models import AccommodationTier, CostLineItem, Program, Registration
+from .forms import CostItemForm, ProgramForm, SessionForm, TierForm
+from .models import AccommodationTier, CostLineItem, Program, ProgramSession, Registration
+from .services import cancel_registration, expire_due_registrations, seats_taken
 
 
 class ProgramListView(LoginRequiredMixin, ListView):
@@ -52,19 +53,25 @@ class ProgramDetailView(LoginRequiredMixin, DetailView):
     context_object_name = 'program'
 
     def get_context_data(self, **kwargs):
+        expire_due_registrations(program=self.object)
         context = super().get_context_data(**kwargs)
         registrations = self.object.registrations.select_related(
-            'contact', 'accommodation_tier')
+            'contact', 'accommodation_tier').prefetch_related('participants')
         context.update({
-            'tiers': self.object.accommodation_tiers.all(),
             'cost_items': self.object.cost_line_items.all(),
             'registrations': registrations,
             'confirmed_count': registrations.filter(
                 status=Registration.Status.CONFIRMED).count(),
             'pending_count': registrations.filter(
                 status=Registration.Status.PENDING).count(),
+            'seats_taken': seats_taken(self.object),
+            'issues_count': registrations.exclude(payment_issue='').count(),
             'tier_form': TierForm(),
             'cost_form': CostItemForm(),
+            'sessions': self.object.sessions.all(),
+            'session_form': SessionForm(),
+            'tiers': self.object.accommodation_tiers.annotate(
+                waiting=Count('waitlist', filter=Q(waitlist__notified_at__isnull=True))),
         })
         return context
 
@@ -73,7 +80,7 @@ class ProgramDetailView(LoginRequiredMixin, DetailView):
 @require_POST
 def tier_add(request, pk):
     program = get_object_or_404(Program, pk=pk)
-    form = TierForm(request.POST)
+    form = TierForm(request.POST, request.FILES)
     if form.is_valid():
         tier = form.save(commit=False)
         tier.program = program
@@ -133,19 +140,38 @@ def cost_item_delete(request, pk):
 @login_required
 @require_POST
 def registration_cancel(request, pk):
-    """Cancel a registration; frees the tier room if it was confirmed."""
-    registration = get_object_or_404(
-        Registration.objects.select_related('accommodation_tier'), pk=pk)
+    """Cancel a registration; frees its seats and rooms (held or confirmed).
+    A paid one is flagged "refund due" for the centre (D-12)."""
+    registration = get_object_or_404(Registration, pk=pk)
     if registration.status == Registration.Status.CANCELLED:
         messages.info(request, 'Already cancelled.')
         return redirect('programs:program_detail', pk=registration.program_id)
-
-    was_confirmed = registration.status == Registration.Status.CONFIRMED
-    registration.status = Registration.Status.CANCELLED
-    registration.save(update_fields=['status'])
-    tier = registration.accommodation_tier
-    if was_confirmed and tier is not None and tier.rooms_confirmed > 0:
-        tier.rooms_confirmed -= 1
-        tier.save(update_fields=['rooms_confirmed'])
+    cancel_registration(registration, by_staff=True)
     messages.success(request, f'Registration {registration.reference} cancelled.')
     return redirect('programs:program_detail', pk=registration.program_id)
+
+
+@login_required
+@require_POST
+def session_add(request, pk):
+    """Add a schedule item (7.7)."""
+    program = get_object_or_404(Program, pk=pk)
+    form = SessionForm(request.POST)
+    if form.is_valid():
+        session = form.save(commit=False)
+        session.program = program
+        session.save()
+        messages.success(request, f'Session "{session.title}" added.')
+    else:
+        messages.warning(request, f'Session not added: {form.errors.as_text()}')
+    return redirect('programs:program_detail', pk=pk)
+
+
+@login_required
+@require_POST
+def session_delete(request, pk):
+    session = get_object_or_404(ProgramSession, pk=pk)
+    program_id = session.program_id
+    session.delete()
+    messages.success(request, 'Session removed.')
+    return redirect('programs:program_detail', pk=program_id)

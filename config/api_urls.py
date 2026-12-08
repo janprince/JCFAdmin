@@ -17,7 +17,7 @@ from events.serializers import EventSerializer
 from blog.models import Post
 from blog.serializers import PostSerializer, PostListSerializer
 
-from django.db.models import Count
+from django.db.models import Count, Q
 
 from centres.models import Centre
 from centres.serializers import CentreSerializer, CentreListSerializer
@@ -130,7 +130,12 @@ class VolunteerOpportunityListAPIView(generics.ListAPIView):
 
 class TestimonialListAPIView(generics.ListAPIView):
     serializer_class = TestimonialSerializer
-    queryset = Testimonial.objects.filter(is_published=True)
+    # D-61: staff-entered quotes as before; a member's testimony only once
+    # published and only with their website consent. Avatars of app
+    # testimonies are never sent (the app takes no photos yet, D-283).
+    queryset = Testimonial.objects.filter(
+        is_published=True, status=Testimonial.Status.PUBLISHED,
+    ).filter(Q(source=Testimonial.Source.STAFF) | Q(website_consent=True))
     pagination_class = None
 
 
@@ -172,55 +177,50 @@ logger = logging.getLogger(__name__)
 class DonationVerifyAPIView(APIView):
     """
     POST /api/donations/verify/
-    Frontend calls this after a successful Paystack payment.
-    We verify the transaction with Paystack's API, then create a Donation record.
+    The website calls this after a successful Paystack payment. We verify the
+    transaction with Paystack, then record the gift through causes.services
+    (one donation per reference; registration payments are refused).
     """
 
     def post(self, request):
-        reference = request.data.get('reference', '').strip()
-        cause_id = request.data.get('cause_id')
+        from causes import services
+        from causes.models import Donation
+        from causes.paystack import verify_transaction
 
+        reference = str(request.data.get('reference', '')).strip()
         if not reference:
             return Response(
                 {'error': 'reference is required'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Prevent duplicate processing
-        from causes.models import Donation
+        if services.reference_not_a_gift(reference):
+            return Response(
+                {'error': 'This payment is not a donation'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         if Donation.objects.filter(paystack_reference=reference).exists():
             return Response({'status': 'already_processed'})
 
-        # Verify with Paystack
-        from causes.paystack import verify_transaction
         tx = verify_transaction(reference)
         if tx is None:
             return Response(
                 {'error': 'Payment verification failed'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if services.is_not_a_gift(tx, reference):
+            return Response(
+                {'error': 'This payment is not a donation'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
-        # Amount from Paystack is in pesewas (smallest unit) — convert to GHS
-        amount_major = tx['amount'] / 100
-        customer = tx.get('customer', {})
-
-        # Resolve cause
-        cause = None
-        if cause_id:
-            from causes.models import Cause
-            cause = Cause.objects.filter(id=cause_id, is_active=True).first()
-
-        donation = Donation.objects.create(
-            cause=cause,
-            donor_name=customer.get('first_name', '') or customer.get('email', ''),
-            donor_email=customer.get('email', ''),
-            amount=amount_major,
-            currency=tx.get('currency', 'GHS'),
-            method=Donation.Method.ONLINE,
-            status=Donation.Status.COMPLETED,
-            paystack_reference=reference,
-            donated_at=tx.get('paid_at') or timezone.now(),
+        # The website may start checkout in the browser without metadata, so
+        # the cause it sends is used only when the transaction carries none.
+        donation, created = services.record_paystack_donation(
+            tx, reference, fallback_cause_id=request.data.get('cause_id'),
         )
+        if not created:
+            return Response({'status': 'already_processed'})
 
         return Response({
             'status': 'success',
@@ -233,8 +233,16 @@ class DonationVerifyAPIView(APIView):
 class PaystackWebhookAPIView(APIView):
     """
     POST /api/webhook/paystack/
-    Paystack sends webhook events here as a safety net.
-    We verify the signature, then process charge.success events.
+    Paystack sends webhook events here as a safety net for both the website and
+    the app. We verify the signature, then for each charge.success:
+      - a programme registration payment confirms that registration;
+      - a JCF Organic purchase (metadata kind shop_order, reference
+        JCF-SHOP-…) is recorded on its order, never as a donation;
+      - a monthly partnership's first gift is recorded and starts its
+        subscription; a subscription charge is recorded against its
+        partnership (section 18);
+      - anything else is recorded as a donation, once per reference.
+    Other subscription events go to causes.monthly.handle_webhook_event.
     """
 
     def post(self, request):
@@ -253,47 +261,59 @@ class PaystackWebhookAPIView(APIView):
             return Response(status=status.HTTP_400_BAD_REQUEST)
 
         event = payload.get('event')
+        data = payload.get('data') or {}
+        if not isinstance(data, dict):
+            data = {}
         if event != 'charge.success':
-            # Acknowledge but ignore non-charge events
-            return Response({'status': 'ignored'})
+            # Monthly partnerships (section 18): subscription created,
+            # disabled, or an invoice that failed. Everything else is
+            # acknowledged and ignored.
+            from causes import monthly
+            handled = monthly.handle_webhook_event(event, data)
+            return Response({'status': handled or 'ignored'})
 
-        data = payload.get('data', {})
         reference = data.get('reference', '')
 
         if not reference:
             return Response(status=status.HTTP_400_BAD_REQUEST)
 
-        from causes.models import Donation, Cause
+        from causes import services
 
-        # Idempotency: skip if already recorded
-        if Donation.objects.filter(paystack_reference=reference).exists():
+        if services.is_registration_payment(data, reference):
+            registration = services.confirm_registration_payment(data, reference)
+            logger.info('Paystack webhook: registration payment ref=%s -> %s',
+                        reference, registration.reference if registration else 'unmatched')
+            # Always 200: Paystack retries otherwise, and problems are logged for staff.
+            return Response({'status': 'registration'})
+
+        # JCF Organic purchases (section 19, D-27): recorded on their order,
+        # once per reference, and never as a donation. Checked after
+        # registrations (unchanged) and before monthly giving and the
+        # donation fallback.
+        from shop import services as shop_services
+
+        if shop_services.is_shop_payment(data, reference):
+            order, created = shop_services.confirm_payment(data, reference)
+            logger.info('Paystack webhook: shop payment ref=%s -> %s', reference,
+                        order.reference if order else 'unmatched')
+            return Response({'status': 'shop_order' if created else 'already_processed'})
+
+        from causes import monthly
+
+        if monthly.is_setup_payment(data):
+            # A monthly partnership's first gift: recorded once, then the
+            # subscription is started from the card.
+            _donation, created, _gift = monthly.confirm_setup(data, reference)
+            return Response({'status': 'success' if created else 'already_processed'})
+
+        gift = monthly.subscription_gift_for(data)
+        if gift is not None:
+            _donation, created = monthly.record_subscription_charge(data, reference, gift)
+            return Response({'status': 'success' if created else 'already_processed'})
+
+        _donation, created = services.record_paystack_donation(data, reference)
+        if not created:
             return Response({'status': 'already_processed'})
-
-        amount_major = data.get('amount', 0) / 100
-        customer = data.get('customer', {})
-
-        # Try to resolve cause from metadata
-        cause = None
-        metadata = data.get('metadata', {})
-        custom_fields = metadata.get('custom_fields', [])
-        for field in custom_fields:
-            if field.get('variable_name') == 'cause_id':
-                cause = Cause.objects.filter(
-                    id=field['value'], is_active=True,
-                ).first()
-                break
-
-        Donation.objects.create(
-            cause=cause,
-            donor_name=customer.get('first_name', '') or customer.get('email', ''),
-            donor_email=customer.get('email', ''),
-            amount=amount_major,
-            currency=data.get('currency', 'GHS'),
-            method=Donation.Method.ONLINE,
-            status=Donation.Status.COMPLETED,
-            paystack_reference=reference,
-            donated_at=data.get('paid_at') or timezone.now(),
-        )
 
         logger.info('Paystack webhook: recorded donation ref=%s', reference)
         return Response({'status': 'success'})

@@ -22,7 +22,7 @@ class GlobalSearchTests(APITestCase):
     def setUp(self):
         self.student = Contact.objects.create(
             full_name='Kofi Student', phone='+233200000031',
-            email='kofi-search@example.com', is_active=True, is_student=True)
+            email='kofi-search@example.com', is_active=True, is_member=True, is_student=True)
         Teaching.objects.create(
             topic='Awareness in Everyday Life', author='Dr. Baffour Jan',
             description='Explore how awareness transforms ordinary moments.',
@@ -76,3 +76,60 @@ class GlobalSearchTests(APITestCase):
         res = self.client.get(POPULAR)
         self.assertEqual(res.data['results'][0], 'awareness')
         self.assertIn('innerspace', res.data['results'])
+
+    # --- design 4.13 -----------------------------------------------------
+
+    def test_practice_results_carry_the_free_flag(self):
+        Practice.objects.create(
+            title='Breath Awareness', audience='public', minutes=10)
+        res = self.client.get(SEARCH, {'q': 'awareness'}, **self._auth())
+        practices = {i['title']: i for i in res.data['results']
+                     if i['kind'] == 'practice'}
+        self.assertTrue(practices['Breath Awareness']['is_free'])
+        self.assertFalse(practices['Morning Awareness Practice']['is_free'])
+
+    def test_event_results_carry_the_start_time(self):
+        res = self.client.get(SEARCH, {'q': 'awareness'}, **self._auth())
+        event = next(i for i in res.data['results'] if i['kind'] == 'event')
+        # A datetime, not a bare date, so the app can show the time.
+        self.assertIn('T', event['date'])
+        self.assertIsNotNone(event['id'])
+
+    def test_centre_announcements_do_not_leak_into_search(self):
+        other = Centre.objects.create(
+            name='Kumasi Centre', slug='kumasi-centre', location='Kumasi',
+            address='2 Cosmic Way', description='A centre.',
+            leader_name='Kofi', leader_title='Director',
+            contact_email='kumasi@jcf.org')
+        Announcement.objects.create(
+            title='Kumasi awareness evening', body='Centre only.',
+            audience='public', centre=other)
+        res = self.client.get(SEARCH, {'q': 'awareness'}, **self._auth())
+        titles = [i['title'] for i in res.data['results']]
+        self.assertNotIn('Kumasi awareness evening', titles)
+
+    def test_kind_narrows_to_one_domain(self):
+        res = self.client.get(
+            SEARCH, {'q': 'awareness', 'kind': 'events'}, **self._auth())
+        self.assertEqual({i['kind'] for i in res.data['results']}, {'event'})
+
+    def test_kind_without_a_query_lists_that_category(self):
+        Centre.objects.create(
+            name='Kumasi Centre', slug='kumasi-c', location='Kumasi',
+            address='2 Way', description='Sundays.', leader_name='Kofi',
+            leader_title='Director', contact_email='k@jcf.org')
+        res = self.client.get(SEARCH, {'kind': 'centres'})
+        titles = sorted(i['title'] for i in res.data['results'])
+        self.assertEqual(titles, ['Accra Centre', 'Kumasi Centre'])
+        # Browsing is not a search: nothing is logged as popular.
+        self.assertEqual(SearchQuery.objects.count(), 0)
+
+    def test_category_browse_still_respects_the_audience(self):
+        res = self.client.get(SEARCH, {'kind': 'practices'})
+        self.assertEqual(res.data['results'], [])
+        res = self.client.get(SEARCH, {'kind': 'practices'}, **self._auth())
+        self.assertEqual(len(res.data['results']), 1)
+
+    def test_unknown_kind_is_ignored(self):
+        res = self.client.get(SEARCH, {'kind': 'spaceships'})
+        self.assertEqual(res.data['results'], [])

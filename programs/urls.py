@@ -13,5 +13,7 @@ urlpatterns = [
     path('tiers/<int:pk>/delete/', views.tier_delete, name='tier_delete'),
     path('<int:pk>/fees/add/', views.cost_item_add, name='cost_item_add'),
     path('fees/<int:pk>/delete/', views.cost_item_delete, name='cost_item_delete'),
+    path('<int:pk>/sessions/add/', views.session_add, name='session_add'),
+    path('sessions/<int:pk>/delete/', views.session_delete, name='session_delete'),
     path('registrations/<int:pk>/cancel/', views.registration_cancel, name='registration_cancel'),
 ]

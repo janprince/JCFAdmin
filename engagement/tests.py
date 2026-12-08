@@ -20,7 +20,7 @@ class EngagementDashboardTests(APITestCase):
             email='ama@example.com', is_active=True, is_member=True)
         self.student = Contact.objects.create(
             full_name='Kofi Student', phone='+233200000002',
-            email='kofi@example.com', is_active=True, is_student=True)
+            email='kofi@example.com', is_active=True, is_member=True, is_student=True)
 
     def _member_api(self, contact):
         token = MobileToken.issue(contact)
@@ -53,13 +53,15 @@ class EngagementDashboardTests(APITestCase):
             'title': 'Students retreat briefing', 'body': 'x',
             'audience': 'students', 'is_published': 'on',
         })
-        # Both approved contacts see it — one signed-in tier — and a
-        # guest still does not.
-        for contact in (self.member, self.student):
-            res = self.client.get(
-                '/api/mobile/v1/announcements/', **self._member_api(contact))
-            self.assertEqual(res.data['results'][0]['title'],
-                             'Students retreat briefing')
+        # Private: the student sees it, the member does not, the guest
+        # is not told it exists.
+        student_res = self.client.get(
+            '/api/mobile/v1/announcements/', **self._member_api(self.student))
+        self.assertEqual(student_res.data['results'][0]['title'],
+                         'Students retreat briefing')
+        member_res = self.client.get(
+            '/api/mobile/v1/announcements/', **self._member_api(self.member))
+        self.assertEqual(member_res.data['results'], [])
         guest_res = self.client.get('/api/mobile/v1/announcements/')
         self.assertEqual(guest_res.data['results'], [])
 
@@ -73,7 +75,7 @@ class EngagementDashboardTests(APITestCase):
 
     def test_compose_to_members_lands_in_member_inboxes(self):
         res = self.client.post(reverse('engagement:notification_compose'), {
-            'audience': 'students',
+            'audience': 'members',
             'title': 'Retreat photos are up',
             'body': 'See the gallery.',
         })

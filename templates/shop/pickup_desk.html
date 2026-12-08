@@ -1,0 +1,33 @@
+{% extends "layouts/dashboard.html" %}
+{% block title %}Pickup desk | JCF Management{% endblock %}
+{% block page_title %}Pickup desk{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'dashboard:analytics' %}">Dashboard</a></li>
+<li class="breadcrumb-item active">Pickup desk</li>
+{% endblock %}
+{% block content %}
+{% include "shop/_nav.html" with nav='pickup' %}
+<div class="card mt-3">
+    <div class="card-body">
+        <p class="text-muted">Find the order by its reference, the customer’s name or phone. Ask for the 4-digit pickup code; anyone with the code and the customer’s name may collect (D-74). Orders are held 7 days.</p>
+        <form method="get" class="row g-2 mb-3">
+            <div class="col-md-8"><input type="search" name="q" value="{{ search_query }}" class="form-control" placeholder="Order, name or phone" autofocus></div>
+            <div class="col-md-4"><button class="btn btn-primary w-100">Find</button></div>
+        </form>
+        {% for o in orders %}
+        <div class="border rounded p-3 mb-2">
+            <div class="d-flex justify-content-between"><strong>{{ o.reference }}</strong><span>{{ o.pickup_centre }} · held until {{ o.held_until|date:"D j M" }}</span></div>
+            <p class="mb-2">{{ o.name }} · {{ o.phone }}</p>
+            <form method="post" action="{% url 'shop:order_status' o.pk %}" class="row g-2">
+                {% csrf_token %}
+                <input type="hidden" name="status" value="collected">
+                <div class="col-md-4"><input name="code" class="form-control" inputmode="numeric" maxlength="4" placeholder="Pickup code" required></div>
+                <div class="col-md-4"><button class="btn btn-success w-100"><i class="ti ti-check me-1"></i>Check code and hand over</button></div>
+            </form>
+        </div>
+        {% empty %}
+        {% if search_query %}<p class="text-muted">No ready order matches.</p>{% endif %}
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

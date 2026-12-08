@@ -70,11 +70,27 @@
                 </li>
 
                 <li class="side-nav-item">
+                    <a href="{% url 'profiles:change_queue' %}" class="side-nav-link">
+                        <span class="menu-icon"><i class="ti ti-user-edit"></i></span>
+                        <span class="menu-text">Profile changes</span>
+                    </a>
+                </li>
+
+                <li class="side-nav-item">
                     <a href="{% url 'consultations:consultation_list' %}" class="side-nav-link">
                         <span class="menu-icon"><i class="ti ti-calendar"></i></span>
                         <span class="menu-text">Consultations</span>
                     </a>
                 </li>
+
+                {% if perms.guidance.view_guidancerequest %}
+                <li class="side-nav-item">
+                    <a href="{% url 'guidance:inbox' %}" class="side-nav-link">
+                        <span class="menu-icon"><i class="ti ti-mail-heart"></i></span>
+                        <span class="menu-text">Guidance requests</span>
+                    </a>
+                </li>
+                {% endif %}
 
                 <li class="side-nav-title mt-2">Innerspace</li>
 
@@ -120,6 +136,13 @@
                 </li>
 
                 <li class="side-nav-item">
+                    <a href="{% url 'teachings:topic_list' %}" class="side-nav-link">
+                        <span class="menu-icon"><i class="ti ti-tags"></i></span>
+                        <span class="menu-text">Topics</span>
+                    </a>
+                </li>
+
+                <li class="side-nav-item">
                     <a href="{% url 'groups:group_list' %}" class="side-nav-link">
                         <span class="menu-icon"><i class="ti ti-users-group"></i></span>
                         <span class="menu-text">Groups</span>
@@ -157,6 +180,36 @@
                 </li>
 
                 <li class="side-nav-item">
+                    <a href="{% url 'music:track_list' %}" class="side-nav-link">
+                        <span class="menu-icon"><i class="ti ti-music"></i></span>
+                        <span class="menu-text">Music &amp; chants</span>
+                    </a>
+                </li>
+
+                <li class="side-nav-item">
+                    <a href="{% url 'music:playlist_list' %}" class="side-nav-link">
+                        <span class="menu-icon"><i class="ti ti-playlist"></i></span>
+                        <span class="menu-text">Playlists</span>
+                    </a>
+                </li>
+
+                {% if user.is_staff %}
+                <li class="side-nav-item">
+                    <a href="{% url 'media_library:wallpaper_list' %}" class="side-nav-link">
+                        <span class="menu-icon"><i class="ti ti-photo"></i></span>
+                        <span class="menu-text">Wallpapers</span>
+                    </a>
+                </li>
+
+                <li class="side-nav-item">
+                    <a href="{% url 'media_library:mediakit_list' %}" class="side-nav-link">
+                        <span class="menu-icon"><i class="ti ti-briefcase"></i></span>
+                        <span class="menu-text">Media kit</span>
+                    </a>
+                </li>
+                {% endif %}
+
+                <li class="side-nav-item">
                     <a href="{% url 'activities:activity_list' %}" class="side-nav-link">
                         <span class="menu-icon"><i class="ti ti-calendar-event"></i></span>
                         <span class="menu-text">Activities</span>
@@ -164,9 +217,23 @@
                 </li>
 
                 <li class="side-nav-item">
+                    <a href="{% url 'activities:special_day_list' %}" class="side-nav-link">
+                        <span class="menu-icon"><i class="ti ti-star"></i></span>
+                        <span class="menu-text">Special days</span>
+                    </a>
+                </li>
+
+                <li class="side-nav-item">
                     <a href="{% url 'studies:studies_list' %}" class="side-nav-link">
                         <span class="menu-icon"><i class="ti ti-target-arrow"></i></span>
                         <span class="menu-text">Enrolments &amp; Mentors</span>
+                    </a>
+                </li>
+
+                <li class="side-nav-item">
+                    <a href="{% url 'studies:certificate_list' %}" class="side-nav-link">
+                        <span class="menu-icon"><i class="ti ti-certificate"></i></span>
+                        <span class="menu-text">Certificates</span>
                     </a>
                 </li>
 
@@ -198,6 +265,36 @@
                     </a>
                 </li>
 
+                <li class="side-nav-title mt-2">Support</li>
+
+                <li class="side-nav-item">
+                    <a href="{% url 'support:problem_list' %}" class="side-nav-link">
+                        <span class="menu-icon"><i class="ti ti-bug"></i></span>
+                        <span class="menu-text">Problem reports</span>
+                    </a>
+                </li>
+
+                <li class="side-nav-item">
+                    <a href="{% url 'support:request_list' %}" class="side-nav-link">
+                        <span class="menu-icon"><i class="ti ti-shield-lock"></i></span>
+                        <span class="menu-text">Data requests</span>
+                    </a>
+                </li>
+
+                <li class="side-nav-item">
+                    <a href="{% url 'support:faq_list' %}" class="side-nav-link">
+                        <span class="menu-icon"><i class="ti ti-help-circle"></i></span>
+                        <span class="menu-text">FAQ</span>
+                    </a>
+                </li>
+
+                <li class="side-nav-item">
+                    <a href="{% url 'support:settings' %}" class="side-nav-link">
+                        <span class="menu-icon"><i class="ti ti-headset"></i></span>
+                        <span class="menu-text">Support settings</span>
+                    </a>
+                </li>
+
                 <li class="side-nav-title mt-2">Donations</li>
 
                 <li class="side-nav-item">
@@ -211,6 +308,43 @@
                     <a href="{% url 'causes:donation_list' %}" class="side-nav-link">
                         <span class="menu-icon"><i class="ti ti-cash"></i></span>
                         <span class="menu-text">Donations</span>
+                    </a>
+                </li>
+
+                <li class="side-nav-item">
+                    <a href="{% url 'causes:monthly_list' %}" class="side-nav-link">
+                        <span class="menu-icon"><i class="ti ti-repeat"></i></span>
+                        <span class="menu-text">Monthly partners</span>
+                    </a>
+                </li>
+
+                <li class="side-nav-item">
+                    <a href="{% url 'causes:plan_list' %}" class="side-nav-link">
+                        <span class="menu-icon"><i class="ti ti-list-numbers"></i></span>
+                        <span class="menu-text">Giving plans</span>
+                    </a>
+                </li>
+
+                <li class="side-nav-title mt-2">JCF Organic</li>
+
+                <li class="side-nav-item">
+                    <a href="{% url 'shop:order_list' %}" class="side-nav-link">
+                        <span class="menu-icon"><i class="ti ti-shopping-cart"></i></span>
+                        <span class="menu-text">Shop orders</span>
+                    </a>
+                </li>
+
+                <li class="side-nav-item">
+                    <a href="{% url 'shop:pickup_desk' %}" class="side-nav-link">
+                        <span class="menu-icon"><i class="ti ti-building-store"></i></span>
+                        <span class="menu-text">Pickup desk</span>
+                    </a>
+                </li>
+
+                <li class="side-nav-item">
+                    <a href="{% url 'shop:product_list' %}" class="side-nav-link">
+                        <span class="menu-icon"><i class="ti ti-plant-2"></i></span>
+                        <span class="menu-text">Products</span>
                     </a>
                 </li>
 
@@ -244,6 +378,16 @@
                             <li class="side-nav-item">
                                 <a href="{% url 'website:volunteer_list' %}" class="side-nav-link">
                                     <span class="menu-text">Volunteer Roles</span>
+                                </a>
+                            </li>
+                            <li class="side-nav-item">
+                                <a href="{% url 'website:testimony_queue' %}" class="side-nav-link">
+                                    <span class="menu-text">Testimony moderation</span>
+                                </a>
+                            </li>
+                            <li class="side-nav-item">
+                                <a href="{% url 'website:volunteer_hours' %}" class="side-nav-link">
+                                    <span class="menu-text">Volunteer hours</span>
                                 </a>
                             </li>
                             <li class="side-nav-item">

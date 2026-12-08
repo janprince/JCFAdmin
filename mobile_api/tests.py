@@ -3,6 +3,7 @@ from unittest.mock import patch
 from django.core import mail
 from django.test import override_settings
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from causes.models import Cause, Donation
@@ -22,7 +23,9 @@ _INMEM_STORAGE = {
 }
 
 
-@override_settings(DEBUG=True)  # so request-code returns dev_code for the flow
+# Phone sign-in is off by default (email only); these tests cover the phone
+# path that can be switched back on, so they run with it enabled.
+@override_settings(DEBUG=True, MOBILE_PHONE_SIGNIN=True)
 class AuthFlowTests(APITestCase):
     def setUp(self):
         from django.core.cache import cache
@@ -33,6 +36,7 @@ class AuthFlowTests(APITestCase):
             email='member@example.com',
             is_active=True,
             is_member=True,
+            is_student=True,
         )
 
     def _request_code(self, identifier):
@@ -97,6 +101,39 @@ class AuthFlowTests(APITestCase):
         self.assertEqual(LoginCode.objects.count(), 1)
         self.assertLessEqual(email_resp.data['retry_after'], 30)
         self.assertNotIn('dev_code', email_resp.data)
+
+    @patch('mobile_api.otp.send_sms_arkesel', return_value=True)
+    def test_request_code_offers_the_other_route_masked(self, mock_sms):
+        resp = self._request_code('+233200000000')
+        self.assertEqual(resp.data['alternate'],
+                         {'channel': 'email',
+                          'masked_destination': 'm•••@example.com'})
+
+    def test_email_code_offers_the_phone_route(self):
+        resp = self._request_code('member@example.com')
+        self.assertEqual(resp.data['alternate']['channel'], 'sms')
+        self.assertEqual(resp.data['alternate']['masked_destination'],
+                         '+233 ••• ••• 000')
+
+    @patch('mobile_api.otp.send_sms_arkesel', return_value=True)
+    def test_asking_for_the_other_route_sends_at_once(self, mock_sms):
+        self._request_code('+233200000000')
+        resp = self.client.post(
+            '/api/mobile/v1/auth/request-code/',
+            {'identifier': '+233200000000', 'channel': 'email'},
+            format='json')
+        self.assertEqual(resp.data['channel'], 'email')
+        self.assertEqual(resp.data['masked_destination'], 'm•••@example.com')
+        self.assertEqual(LoginCode.objects.count(), 2)
+        # And the alternate now points back at the phone.
+        self.assertEqual(resp.data['alternate']['channel'], 'sms')
+
+    @patch('mobile_api.otp.send_sms_arkesel', return_value=True)
+    def test_a_contact_with_one_route_has_no_alternate(self, mock_sms):
+        Contact.objects.create(full_name='Phone Only', phone='+233200000077',
+                               is_active=True, is_member=True)
+        resp = self._request_code('+233200000077')
+        self.assertNotIn('alternate', resp.data)
 
     def test_email_masked_destination(self):
         resp = self._request_code('member@example.com')
@@ -222,6 +259,49 @@ class AuthFlowTests(APITestCase):
         self.assertTrue(MobileToken.objects.get().revoked)
 
 
+@override_settings(DEBUG=True)
+class EmailOnlySignInTests(APITestCase):
+    """Default: sign-in by email only (owner decision, Dec 2026)."""
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.contact = Contact.objects.create(
+            full_name='Test Member', phone='+233200000000',
+            email='member@example.com', is_active=True, is_member=True)
+
+    def _request(self, **data):
+        return self.client.post(
+            reverse('mobile_api:request_code'), data, format='json')
+
+    @patch('mobile_api.otp.send_sms_arkesel', return_value=True)
+    def test_a_phone_number_is_refused_and_no_sms_is_sent(self, mock_sms):
+        resp = self._request(identifier='+233200000000')
+        self.assertEqual(resp.data, {'status': 'email_required'})
+        mock_sms.assert_not_called()
+        self.assertEqual(LoginCode.objects.count(), 0)
+
+    def test_email_works_and_offers_no_phone_route(self):
+        resp = self._request(identifier='member@example.com')
+        self.assertEqual(resp.data['status'], 'sent')
+        self.assertEqual(resp.data['channel'], 'email')
+        self.assertNotIn('alternate', resp.data)
+
+    @patch('mobile_api.otp.send_sms_arkesel', return_value=True)
+    def test_asking_for_sms_still_sends_by_email(self, mock_sms):
+        resp = self._request(identifier='member@example.com', channel='sms')
+        self.assertEqual(resp.data['channel'], 'email')
+        mock_sms.assert_not_called()
+
+    def test_an_email_shared_by_two_contacts_is_not_guessed(self):
+        Contact.objects.create(
+            full_name='Someone Else', phone='+233200000001',
+            email='MEMBER@example.com', is_active=True, is_member=True)
+        resp = self._request(identifier='member@example.com')
+        self.assertEqual(resp.data['status'], 'not_found')
+        self.assertEqual(LoginCode.objects.count(), 0)
+
+
 class ContentTierTests(APITestCase):
     def setUp(self):
         self.series = TeachingSeries.objects.create(title='Foundations')
@@ -242,22 +322,44 @@ class ContentTierTests(APITestCase):
         self.draft = Teaching.objects.create(
             topic='Unpublished Draft', status=Teaching.Status.PENDING,
         )
+        # Premium is private material, so the contact who opens it is a
+        # student. A plain member is covered by test_a_member_cannot_...
         self.member = Contact.objects.create(
-            full_name='Member', phone='+233200000001',
+            full_name='Student', phone='+233200000001',
             email='m@example.com', is_active=True, is_member=True,
+            is_student=True,
         )
+        self.plain_member = Contact.objects.create(
+            full_name='Member', phone='+233200000009',
+            email='pm@example.com', is_active=True, is_member=True,
+        )
+
+    def _plain_member_auth(self):
+        token = MobileToken.issue(self.plain_member)
+        return {'HTTP_AUTHORIZATION': f'Bearer {token.access_token}'}
 
     def _member_auth(self):
         token = MobileToken.issue(self.member)
         return {'HTTP_AUTHORIZATION': f'Bearer {token.access_token}'}
 
-    def test_guest_list_shows_premium_as_locked_and_hides_drafts(self):
+    def test_guest_list_hides_premium_and_drafts(self):
+        # A guest has no path to private teachings, so is not shown them
+        # (design 5.1-5.4, tiers.has_path_to_private).
         resp = self.client.get(reverse('mobile_api:teaching_list'))
         self.assertEqual(resp.status_code, 200)
         by_slug = {t['slug']: t for t in resp.data['results']}
         self.assertNotIn('unpublished-draft', by_slug)  # drafts excluded
         self.assertFalse(by_slug['intro-to-meditation']['is_locked'])
+        self.assertNotIn('advanced-innerspace', by_slug)
+
+    def test_plain_member_list_shows_premium_locked_with_its_path(self):
+        resp = self.client.get(reverse('mobile_api:teaching_list'),
+                               **self._plain_member_auth())
+        by_slug = {t['slug']: t for t in resp.data['results']}
         self.assertTrue(by_slug['advanced-innerspace']['is_locked'])
+        self.assertEqual(by_slug['advanced-innerspace']['path_name'],
+                         'InnerSpace path')
+        self.assertEqual(by_slug['intro-to-meditation']['path_name'], '')
 
     def test_guest_can_open_general_but_not_premium(self):
         ok = self.client.get(
@@ -266,12 +368,27 @@ class ContentTierTests(APITestCase):
         self.assertEqual(ok.status_code, 200)
         self.assertEqual(ok.data['youtube_url'], 'https://youtu.be/general')
 
+        # Premium answers a locked preview, never the media (design 5.13).
         denied = self.client.get(
             reverse('mobile_api:teaching_detail', args=['advanced-innerspace'])
         )
-        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(denied.status_code, 200)
+        self.assertTrue(denied.data['locked'])
+        self.assertEqual(denied.data['access']['reason'], 'sign_in')
+        self.assertNotIn('youtube_url', denied.data)
+        self.assertNotIn('media_url', denied.data)
 
-    def test_member_can_open_premium(self):
+    def test_a_plain_member_cannot_open_premium(self):
+        # Membership is not a key to private material; studying is.
+        resp = self.client.get(
+            reverse('mobile_api:teaching_detail', args=[self.premium.slug]),
+            **self._plain_member_auth())
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.data['locked'])
+        self.assertEqual(resp.data['access']['reason'], 'tier')
+        self.assertNotIn('youtube_url', resp.data)
+
+    def test_student_can_open_premium(self):
         resp = self.client.get(
             reverse('mobile_api:teaching_detail', args=['advanced-innerspace']),
             **self._member_auth(),
@@ -279,7 +396,7 @@ class ContentTierTests(APITestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.data['youtube_url'], 'https://youtu.be/premium')
 
-    def test_member_list_unlocks_premium(self):
+    def test_student_list_unlocks_premium(self):
         resp = self.client.get(reverse('mobile_api:teaching_list'), **self._member_auth())
         by_slug = {t['slug']: t for t in resp.data['results']}
         self.assertFalse(by_slug['advanced-innerspace']['is_locked'])
@@ -288,6 +405,11 @@ class ContentTierTests(APITestCase):
         resp = self.client.get(reverse('mobile_api:series_detail', args=['foundations']))
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.data['teaching_count'], 2)
+        # A guest is not shown the private lesson; a student is.
+        self.assertEqual(len(resp.data['teachings']), 1)
+        resp = self.client.get(
+            reverse('mobile_api:series_detail', args=['foundations']),
+            **self._member_auth())
         self.assertEqual(len(resp.data['teachings']), 2)
 
 
@@ -349,14 +471,16 @@ class DonationTests(APITestCase):
         )
         self.assertEqual(resp.status_code, 400)
 
-    @patch('mobile_api.payments.verify_transaction', return_value=_FAKE_TX)
-    def test_member_donation_is_attributed_and_listed(self, _mock):
+    def test_member_donation_is_attributed_and_listed(self):
         token = MobileToken.issue(self.member)
         auth = {'HTTP_AUTHORIZATION': f'Bearer {token.access_token}'}
-        self.client.post(
-            reverse('mobile_api:donation_verify'),
-            {'reference': 'JCF-REF-3', 'cause_id': self.cause.id}, **auth,
-        )
+        # initialize stores the signed-in member on the Paystack transaction.
+        tx = {**_FAKE_TX, 'metadata': {'contact_id': self.member.id, 'cause_id': self.cause.id}}
+        with patch('mobile_api.payments.verify_transaction', return_value=tx):
+            self.client.post(
+                reverse('mobile_api:donation_verify'),
+                {'reference': 'JCF-REF-3'}, **auth,
+            )
         d = Donation.objects.get(paystack_reference='JCF-REF-3')
         self.assertEqual(d.contact, self.member)
         self.assertEqual(d.donor_name, 'Giver')
@@ -405,13 +529,13 @@ class ProgramTests(APITestCase):
             requires_payment=False, is_published=True,
         )
         self.retreat = Program.objects.create(
-            title='Annual Retreat', year=2026, audience=Program.Audience.STUDENTS,
+            title='Annual Retreat', year=2026, audience=Program.Audience.MEMBERS,
             requires_payment=True, is_published=True,
         )
         CostLineItem.objects.create(program=self.retreat, label='Registration', amount=400, unit=CostLineItem.Unit.FLAT)
         self.tier = AccommodationTier.objects.create(
             program=self.retreat, name='Windy Lodge', price_per_person=1000,
-            total_rooms=1, rooms_confirmed=0,
+            total_rooms=1, beds_per_room=2, rooms_confirmed=0,
         )
 
     def _auth(self, contact):
@@ -447,7 +571,7 @@ class ProgramTests(APITestCase):
     def test_register_free_public_program_confirms_immediately(self):
         resp = self.client.post(
             reverse('mobile_api:program_register', args=['open-day-2026']),
-            {'quantity': 1}, **self._auth(self.member), format='json',
+            {'quantity': 1, 'consent': {'guidelines': True, 'cancellation_policy': True}}, **self._auth(self.member), format='json',
         )
         self.assertEqual(resp.status_code, 201)
         self.assertFalse(resp.data['requires_payment'])
@@ -459,7 +583,7 @@ class ProgramTests(APITestCase):
     def test_register_paid_program_is_pending_with_computed_amount(self):
         resp = self.client.post(
             reverse('mobile_api:program_register', args=['annual-retreat-2026']),
-            {'quantity': 2, 'accommodation_tier_id': self.tier.id},
+            {'quantity': 2, 'accommodation_tier_id': self.tier.id, 'consent': {'guidelines': True, 'cancellation_policy': True}},
             **self._auth(self.member), format='json',
         )
         self.assertEqual(resp.status_code, 201)
@@ -551,7 +675,7 @@ class EngagementTests(APITestCase):
             title='Public News', body='hi', audience=Announcement.Audience.PUBLIC,
         )
         self.mem = Announcement.objects.create(
-            title='Members Only', body='secret', audience=Announcement.Audience.STUDENTS,
+            title='Members Only', body='secret', audience=Announcement.Audience.MEMBERS,
         )
 
     def _auth(self, contact=None):
@@ -683,6 +807,36 @@ class EngagementTests(APITestCase):
         self.assertTrue(read.data['updated'])
         n.refresh_from_db()
         self.assertTrue(n.is_read)
+
+    def test_unread_count_counts_only_own_unread(self):
+        other = Contact.objects.create(
+            full_name='Other Member', phone='+233200000071',
+            email='other-eng@example.com', is_active=True, is_member=True,
+        )
+        Notification.objects.create(contact=self.member, title='One')
+        Notification.objects.create(contact=self.member, title='Two')
+        Notification.objects.create(
+            contact=self.member, title='Read', read_at=timezone.now())
+        Notification.objects.create(contact=other, title='Not mine')
+        resp = self.client.get(
+            reverse('mobile_api:notification_unread_count'), **self._auth())
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data, {'unread_count': 2})
+
+    def test_unread_count_drops_after_mark_read(self):
+        n = Notification.objects.create(contact=self.member, title='Hello')
+        url = reverse('mobile_api:notification_unread_count')
+        self.assertEqual(self.client.get(url, **self._auth()).data['unread_count'], 1)
+        self.client.post(
+            reverse('mobile_api:notification_read', args=[n.id]), **self._auth())
+        self.assertEqual(self.client.get(url, **self._auth()).data['unread_count'], 0)
+
+    def test_unread_count_requires_auth(self):
+        self.assertEqual(
+            self.client.get(
+                reverse('mobile_api:notification_unread_count')).status_code,
+            401,
+        )
 
     def test_notifications_require_auth(self):
         self.assertEqual(

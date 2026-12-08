@@ -1,0 +1,53 @@
+{% extends "layouts/dashboard.html" %}
+
+{% block title %}Special days | JCF Management{% endblock %}
+{% block page_title %}Special days{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'dashboard:analytics' %}">Dashboard</a></li>
+<li class="breadcrumb-item"><a href="{% url 'activities:activity_list' %}">Activities</a></li>
+<li class="breadcrumb-item active">Special days</li>
+{% endblock %}
+
+{% block content %}
+<div class="row mt-3">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="card-title mb-0">Observances &amp; special days</h5>
+                <a href="{% url 'activities:special_day_create' %}" class="btn btn-primary btn-sm">
+                    <i class="ti ti-plus me-1"></i> New special day
+                </a>
+            </div>
+            <div class="card-body">
+                <p class="text-muted">Set by the foundation and shown in everyone's calendar in the app, signed in or not. Always all day and public.</p>
+                <div class="table-responsive">
+                    <table class="table table-hover table-centered mb-0">
+                        <thead class="bg-light bg-opacity-50">
+                            <tr><th>Title</th><th>Date</th><th>Repeats</th><th>Status</th><th class="text-end">Actions</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for d in special_days %}
+                            <tr>
+                                <td><strong>{{ d.title }}</strong>{% if d.description %}<br><small class="text-muted">{{ d.description|truncatechars:90 }}</small>{% endif %}</td>
+                                <td>{{ d.starts_at|date:"D, d M Y" }}</td>
+                                <td>{% if d.repeats_yearly %}{{ d.recurrence_text }}{% else %}Once{% endif %}</td>
+                                <td>
+                                    {% if d.is_active %}<span class="badge bg-success">Live in app</span>
+                                    {% else %}<span class="badge bg-secondary">Off</span>{% endif %}
+                                </td>
+                                <td class="text-end">
+                                    <a href="{% url 'activities:special_day_update' d.pk %}" class="btn btn-sm btn-soft-secondary">Edit</a>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="5" class="text-center text-muted py-4">No special days yet.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

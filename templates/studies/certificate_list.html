@@ -1,0 +1,138 @@
+{% extends "layouts/dashboard.html" %}
+
+{% block title %}Certificates | JCF Management{% endblock %}
+{% block page_title %}Certificates{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'dashboard:analytics' %}">Dashboard</a></li>
+<li class="breadcrumb-item"><a href="{% url 'studies:studies_list' %}">Students</a></li>
+<li class="breadcrumb-item active">Certificates</li>
+{% endblock %}
+
+{% block content %}
+<p class="text-muted mt-3">
+  Issued automatically when a student completes a journey level or finishes a course. The name is the contact's full name when issued.
+  Anyone can check one at <code>{{ verify_base }}&lt;ID&gt;</code> — it shows the name, the title, the date and whether it is valid.
+  Revoking keeps it in the holder's app, marked revoked, and stops its PDF.
+</p>
+
+<div class="card mt-2">
+  <div class="card-body">
+    <form method="get" class="mb-3">
+      <div class="row g-2">
+        <div class="col-md-5">
+          <div class="app-search">
+            <input type="search" name="q" class="form-control" placeholder="Search by ID, name or title..." value="{{ search_query }}" />
+            <i class="ti ti-search app-search-icon text-muted"></i>
+          </div>
+        </div>
+        <div class="col-md-3">
+          <div class="app-search">
+            <select name="status" class="form-select form-control" onchange="this.form.submit()">
+              <option value="">All statuses</option>
+              <option value="valid" {% if status_filter == 'valid' %}selected{% endif %}>Valid</option>
+              <option value="revoked" {% if status_filter == 'revoked' %}selected{% endif %}>Revoked</option>
+            </select>
+            <i class="ti ti-filter app-search-icon text-muted"></i>
+          </div>
+        </div>
+        <div class="col-md-2">
+          <div class="app-search">
+            <select name="kind" class="form-select form-control" onchange="this.form.submit()">
+              <option value="">Levels &amp; courses</option>
+              <option value="level" {% if kind_filter == 'level' %}selected{% endif %}>Levels</option>
+              <option value="course" {% if kind_filter == 'course' %}selected{% endif %}>Courses</option>
+            </select>
+            <i class="ti ti-certificate app-search-icon text-muted"></i>
+          </div>
+        </div>
+        <div class="col-md-2 d-flex gap-2">
+          <button type="submit" class="btn btn-primary">Search</button>
+          {% if search_query or status_filter or kind_filter %}
+          <a href="{% url 'studies:certificate_list' %}" class="btn btn-soft-secondary">Clear</a>
+          {% endif %}
+        </div>
+      </div>
+    </form>
+
+    <div class="table-responsive">
+      <table class="table table-hover table-centered mb-0">
+        <thead class="bg-light bg-opacity-50"><tr>
+          <th>ID</th><th>Holder</th><th>Certificate</th><th>Issued</th><th>Status</th><th class="text-end">Actions</th>
+        </tr></thead>
+        <tbody>
+          {% for c in certificates %}
+          <tr>
+            <td><code>{{ c.code }}</code></td>
+            <td>
+              <strong>{{ c.holder_name }}</strong>
+              {% if c.holder_name != c.contact.full_name %}<br><small class="text-warning">Record now reads “{{ c.contact.full_name }}”</small>{% endif %}
+            </td>
+            <td>
+              {{ c.title }}
+              <br><small class="text-muted">{{ c.get_kind_display }}{% if c.context_title %} · {{ c.context_title }}{% endif %}</small>
+            </td>
+            <td>{{ c.issued_at|date:"d M Y" }}</td>
+            <td>
+              {% if c.revoked_at %}
+              <span class="badge bg-danger">Revoked</span>
+              <br><small class="text-muted">{{ c.revoked_at|date:"d M Y" }}{% if c.revoked_by %} · {{ c.revoked_by }}{% endif %}{% if c.revoked_reason %} · {{ c.revoked_reason }}{% endif %}</small>
+              {% else %}
+              <span class="badge bg-success">Valid</span>
+              {% endif %}
+            </td>
+            <td class="text-end text-nowrap">
+              <a href="{% url 'studies:certificate_pdf' c.pk %}" class="btn btn-sm btn-soft-secondary" title="Download PDF"><i class="ti ti-file-type-pdf"></i></a>
+              {% if c.holder_name != c.contact.full_name %}
+              <form method="post" action="{% url 'studies:certificate_refresh_name' c.pk %}" class="d-inline">
+                {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button type="submit" class="btn btn-sm btn-soft-primary" title="Use the name on the record">Update name</button>
+              </form>
+              {% endif %}
+              {% if c.revoked_at %}
+              <form method="post" action="{% url 'studies:certificate_restore' c.pk %}" class="d-inline">
+                {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button type="submit" class="btn btn-sm btn-soft-success">Restore</button>
+              </form>
+              {% else %}
+              <button type="button" class="btn btn-sm btn-soft-danger" data-bs-toggle="modal" data-bs-target="#revoke-{{ c.pk }}">Revoke</button>
+              <div class="modal fade text-start" id="revoke-{{ c.pk }}" tabindex="-1" aria-labelledby="revoke-label-{{ c.pk }}" aria-hidden="true">
+                <div class="modal-dialog">
+                  <form method="post" action="{% url 'studies:certificate_revoke' c.pk %}" class="modal-content">
+                    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <div class="modal-header">
+                      <h5 class="modal-title" id="revoke-label-{{ c.pk }}">Revoke {{ c.code }}?</h5>
+                      <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                      <p class="text-wrap">{{ c.holder_name }} will still see it in the app, marked revoked. Verification will say it has been revoked and its PDF can no longer be downloaded. You can restore it later.</p>
+                      <label for="reason-{{ c.pk }}" class="form-label">Reason (staff only)</label>
+                      <input type="text" id="reason-{{ c.pk }}" name="reason" maxlength="255" class="form-control">
+                    </div>
+                    <div class="modal-footer">
+                      <button type="button" class="btn btn-soft-secondary" data-bs-dismiss="modal">Cancel</button>
+                      <button type="submit" class="btn btn-danger">Revoke</button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}<tr><td colspan="6" class="text-center text-muted py-4">No certificates{% if search_query or status_filter or kind_filter %} match{% else %} issued yet{% endif %}.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if is_paginated %}
+    <nav class="mt-3">
+      <ul class="pagination justify-content-end mb-0">
+        {% if page_obj.has_previous %}<li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&q={{ search_query|urlencode }}&status={{ status_filter }}&kind={{ kind_filter }}"><i class="ti ti-chevron-left"></i></a></li>{% endif %}
+        {% for num in page_obj.paginator.page_range %}<li class="page-item {% if page_obj.number == num %}active{% endif %}"><a class="page-link" href="?page={{ num }}&q={{ search_query|urlencode }}&status={{ status_filter }}&kind={{ kind_filter }}">{{ num }}</a></li>{% endfor %}
+        {% if page_obj.has_next %}<li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&q={{ search_query|urlencode }}&status={{ status_filter }}&kind={{ kind_filter }}"><i class="ti ti-chevron-right"></i></a></li>{% endif %}
+      </ul>
+    </nav>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

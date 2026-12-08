@@ -20,11 +20,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from activities.live_models import (LiveChatBlock, LiveChatMessage,
-                                    LiveChatMute, LiveReaction, LiveSave,
+                                    LiveChatMute, LiveReaction,
+                                    LiveReplayProgress, LiveSave,
                                     LiveSession, LiveViewerSession)
 from activities.models import Activity, ActivityReminder
 
 from .authentication import IsSignedIn, MobileTokenAuthentication
+from .live_catalog_api import giving_json
 
 CHAT_PAGE = 50
 # A floor on posting, independent of any per-session slow mode.
@@ -131,7 +133,12 @@ class LiveEventDetailView(APIView):
         replay = None
         if (access['allowed']
                 and status in ('replay_available', 'replay_processing')):
+            progress = (LiveReplayProgress.objects.filter(
+                session=session, contact=contact).first()
+                if contact is not None else None)
             replay = {
+                'chapters': session.chapters(),
+                'progress_seconds': progress.position_seconds if progress else 0,
                 'playback_url': (session.replay_url
                                  if status == 'replay_available' else ''),
                 'duration_seconds': session.replay_duration_seconds,
@@ -166,6 +173,12 @@ class LiveEventDetailView(APIView):
             'venue': activity.venue,
             'viewer_count': session.live_viewer_count(now),
             'viewer_count_visible': session.viewer_count_visible,
+            # Everyone who played the stream (9.9 "Joined live"); viewer
+            # rows are kept after the stream ends.
+            'joined_count': (session.viewer_sessions.count()
+                             if status not in ('scheduled', 'starting_soon')
+                             else 0),
+            'giving': giving_json(session),
             'facilitator': _facilitator_json(session),
             'stream': stream,
             'replay': replay,
@@ -179,6 +192,14 @@ class LiveEventDetailView(APIView):
                 'read_only': muted,
             },
             'access': access,
+            # Online Q&A (design 10): the player's Questions tab reads the
+            # session's questions from sessions/<id>/questions/.
+            'questions': {
+                'enabled': activity.questions_enabled,
+                'open': (activity.questions_enabled
+                         and not activity.cancelled
+                         and now < session.ends_at),
+            },
             'reminder_enabled': contact is not None and
             ActivityReminder.objects.filter(
                 contact=contact, activity=activity).exists(),

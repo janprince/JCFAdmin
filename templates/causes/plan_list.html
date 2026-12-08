@@ -1,0 +1,38 @@
+{% extends "layouts/dashboard.html" %}
+
+{% block title %}Giving plans | JCF Management{% endblock %}
+{% block page_title %}Giving plans{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'dashboard:analytics' %}">Dashboard</a></li>
+<li class="breadcrumb-item active">Giving plans</li>
+{% endblock %}
+
+{% block content %}
+<div class="card mt-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h5 class="card-title mb-0">Monthly plans offered in the app</h5>
+        <a href="{% url 'causes:plan_create' %}" class="btn btn-primary btn-sm"><i class="ti ti-plus me-1"></i>Add plan</a>
+    </div>
+    <div class="card-body">
+        <p class="text-muted small">Names, amounts and impact lines are shown in the app's Monthly partnership screen (D-67). Members can also choose their own amount.</p>
+        <table class="table table-hover mb-0">
+            <thead class="bg-light bg-opacity-50"><tr><th>Order</th><th>Name</th><th>Amount</th><th>What it does</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+                {% for p in plans %}
+                <tr>
+                    <td>{{ p.order }}</td>
+                    <td class="fw-semibold">{{ p.name }}{% if p.is_highlighted %} <span class="badge bg-primary-subtle text-primary">Pre-selected</span>{% endif %}</td>
+                    <td>{{ p.currency }} {{ p.amount|floatformat:2 }} / month</td>
+                    <td>{{ p.description }}</td>
+                    <td>{% if p.is_active %}<span class="badge bg-success-subtle text-success">Shown</span>{% else %}<span class="badge bg-secondary-subtle text-secondary">Hidden</span>{% endif %}</td>
+                    <td class="text-end"><a href="{% url 'causes:plan_update' p.pk %}" class="btn btn-sm btn-soft-info"><i class="ti ti-pencil"></i></a></td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6" class="text-center text-muted py-3">No plans yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

@@ -9,19 +9,35 @@ from django.utils.text import slugify
 
 class Announcement(models.Model):
     class Audience(models.TextChoices):
-        # The app has two tiers: guests and signed-in students. The old
-        # MEMBERS value is gone; existing rows were migrated to STUDENTS
-        # rather than to PUBLIC, so nothing that was gated quietly became
-        # visible to everyone.
+        # Three tiers, matching who may open what:
+        #   public   — everyone, signed in or not
+        #   members  — signed-in members and students
+        #   students — private; students only
         PUBLIC = 'public', 'Public (everyone)'
-        STUDENTS = 'students', 'Signed-in students only'
+        MEMBERS = 'members', 'Members & students'
+        STUDENTS = 'students', 'Private (students only)'
 
     title = models.CharField(max_length=255)
+    summary = models.CharField(
+        max_length=200, blank=True,
+        help_text='One line for the app list; the start of the message is used when blank.')
     body = models.TextField()
     audience = models.CharField(max_length=10, choices=Audience.choices, default=Audience.PUBLIC)
+    # D-98: an optional centre narrows the audience to that centre's
+    # members. Deleting the centre deletes its announcements rather than
+    # widening them to everyone.
+    centre = models.ForeignKey(
+        'centres.Centre', on_delete=models.CASCADE, null=True, blank=True,
+        related_name='announcements',
+        help_text="Only this centre's members see it. Leave blank for everyone in the audience.")
     image = models.ImageField(upload_to='announcements/', blank=True)
     is_published = models.BooleanField(default=True)
     pinned = models.BooleanField(default=False)
+    # D-40: a pin drops off by itself after this moment (13.5 "Pinned
+    # until 1 Feb"). Blank keeps it pinned until staff unpin it.
+    pinned_until = models.DateTimeField(
+        null=True, blank=True,
+        help_text='Optional. The announcement stops being pinned after this date.')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -30,6 +46,24 @@ class Announcement(models.Model):
 
     def __str__(self):
         return self.title
+
+    def is_pinned_at(self, now):
+        return self.pinned and (self.pinned_until is None or self.pinned_until > now)
+
+    SUMMARY_FALLBACK_LENGTH = 140
+
+    @property
+    def summary_text(self):
+        """The list line: the authored summary, else the body trimmed on a
+        word boundary."""
+        if self.summary.strip():
+            return self.summary.strip()
+        body = ' '.join(self.body.split())
+        limit = self.SUMMARY_FALLBACK_LENGTH
+        if len(body) <= limit:
+            return body
+        cut = body[:limit].rsplit(' ', 1)[0] or body[:limit]
+        return cut.rstrip(' ,.;:') + '…'
 
 
 class AnnouncementRead(models.Model):
@@ -290,3 +324,47 @@ class LegalDocument(models.Model):
 
     def __str__(self):
         return f'{self.get_kind_display()} {self.version} ({self.language})'
+
+
+class NotificationPreference(models.Model):
+    """What a person wants pushed to their phone (13.7, D-86: kept on the
+    server so a send can stop at the source). The inbox keeps every entry
+    whatever the switches say; receipts and booking changes are always
+    pushed (D-42, engagement.notify.ALWAYS_SENT)."""
+
+    DEFAULTS = {
+        'announcements': True,
+        'replies': True,
+        'reminders': True,
+        'daily_inspiration': False,
+        'giving': False,
+    }
+
+    contact = models.OneToOneField(
+        'members.Contact', on_delete=models.CASCADE,
+        related_name='notification_preference')
+    announcements = models.BooleanField(default=True)
+    replies = models.BooleanField(default=True)
+    reminders = models.BooleanField(default=True)
+    daily_inspiration = models.BooleanField(default=False)
+    giving = models.BooleanField(default=False)
+    # "Also send by" (D-41: SMS for bookings only; email optional).
+    sms_bookings = models.BooleanField(default=True)
+    email = models.BooleanField(default=False)
+    # D-43: quiet hours on by default, 10 PM - 6 AM in the phone's zone.
+    quiet_hours_enabled = models.BooleanField(default=True)
+    quiet_start = models.TimeField(default='22:00')
+    quiet_end = models.TimeField(default='06:00')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f'Notification preferences ({self.contact_id})'
+
+    @classmethod
+    def default_for(cls, topic):
+        return cls.DEFAULTS.get(topic, True)
+
+    def allows(self, topic):
+        if topic not in self.DEFAULTS:
+            return True
+        return bool(getattr(self, topic))

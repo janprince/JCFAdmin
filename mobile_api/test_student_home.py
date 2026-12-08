@@ -10,7 +10,8 @@ from practices.models import Practice
 from programs.models import Program
 from staff_mgmt.models import Worker
 from studies.models import Enrolment, Mentorship, Milestone, PracticeAssignment
-from teachings.models import Teaching, TeachingProgress, TeachingSeries
+from teachings.models import (Teaching, TeachingModule, TeachingProgress,
+                              TeachingSeries)
 
 from .models import MobileToken
 
@@ -21,7 +22,7 @@ class StudentHomeTests(APITestCase):
     def setUp(self):
         self.student = Contact.objects.create(
             full_name='Kwame Asante', phone='+233200000051',
-            email='kwame@example.com', is_active=True, is_student=True)
+            email='kwame@example.com', is_active=True, is_member=True, is_student=True)
         self.program = Program.objects.create(
             title='InnerSpace Foundations', year=2026, audience='students',
             is_published=True)
@@ -121,6 +122,80 @@ class StudentHomeTests(APITestCase):
         res = self.client.get(HOME, **self._auth())
         self.assertEqual(res.data['continue_course']['lesson_id'],
                          'sh-lesson-4')
+
+    # --- level, lesson number and next step (design 4.3) ---
+
+    def _levels(self):
+        """Two levels of two lessons; level 2 opens once level 1 is done."""
+        one = TeachingModule.objects.create(
+            series=self.series, title='Foundations', order=1)
+        two = TeachingModule.objects.create(
+            series=self.series, title='Awareness & Balance', order=2)
+        for lesson, module in zip(self.lessons, [one, one, two, two]):
+            lesson.module = module
+            lesson.save()
+        self.lessons[2].prerequisite = self.lessons[1]
+        self.lessons[2].save()
+        return one, two
+
+    def test_continue_course_carries_lesson_number(self):
+        TeachingProgress.objects.create(
+            contact=self.student, teaching=self.lessons[0], completed=True)
+        course = self.client.get(HOME, **self._auth()).data['continue_course']
+        self.assertEqual(course['lesson_number'], 2)
+        self.assertEqual(course['total_lessons'], 4)
+        # No modules authored, so no level is invented.
+        self.assertIsNone(course['level_number'])
+        self.assertEqual(course['level_title'], '')
+
+    def test_continue_course_reports_the_level_it_is_in(self):
+        self._levels()
+        for lesson in self.lessons[:2]:
+            TeachingProgress.objects.create(
+                contact=self.student, teaching=lesson, completed=True)
+        course = self.client.get(HOME, **self._auth()).data['continue_course']
+        self.assertEqual(course['lesson_number'], 3)
+        self.assertEqual(course['level_number'], 2)
+        self.assertEqual(course['level_title'], 'Awareness & Balance')
+
+    def test_next_step_is_the_first_locked_lesson_and_names_the_level(self):
+        self._levels()
+        data = self.client.get(HOME, **self._auth()).data
+        step = data['next_step']
+        self.assertEqual(step['lesson_id'], 'sh-lesson-3')
+        self.assertEqual(step['lesson_title'], 'Lesson 3')
+        self.assertEqual(step['lesson_number'], 3)
+        self.assertEqual(step['requires_lesson_title'], 'Lesson 2')
+        # Lesson 2 closes level 1, so the rule is the level.
+        self.assertEqual(step['requires_level'], 1)
+
+    def test_next_step_names_a_lesson_prerequisite_mid_level(self):
+        self.lessons[3].prerequisite = self.lessons[1]
+        self.lessons[3].save()
+        step = self.client.get(HOME, **self._auth()).data['next_step']
+        self.assertEqual(step['lesson_id'], 'sh-lesson-4')
+        self.assertEqual(step['requires_lesson_title'], 'Lesson 2')
+        self.assertIsNone(step['requires_level'])
+
+    def test_no_next_step_when_nothing_is_locked(self):
+        self.assertIsNone(
+            self.client.get(HOME, **self._auth()).data['next_step'])
+
+    def test_a_met_prerequisite_is_not_a_next_step(self):
+        self._levels()
+        for lesson in self.lessons[:2]:
+            TeachingProgress.objects.create(
+                contact=self.student, teaching=lesson, completed=True)
+        self.assertIsNone(
+            self.client.get(HOME, **self._auth()).data['next_step'])
+
+    def test_no_enrolment_has_no_next_step(self):
+        member = Contact.objects.create(
+            full_name='Ama Member', phone='+233200000054',
+            email='ama-next-step@example.com', is_active=True,
+            is_member=True)
+        self.assertIsNone(
+            self.client.get(HOME, **self._auth(member)).data['next_step'])
 
     # --- assignments ---
 

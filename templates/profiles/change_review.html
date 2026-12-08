@@ -1,0 +1,43 @@
+{% extends "layouts/dashboard.html" %}
+{% block title %}Review profile changes | JCF Management{% endblock %}
+{% block page_title %}Profile changes · {{ req.contact.full_name }}{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'dashboard:analytics' %}">Dashboard</a></li>
+<li class="breadcrumb-item"><a href="{% url 'profiles:change_queue' %}">Profile changes</a></li>
+<li class="breadcrumb-item active">{{ req.contact.full_name }}</li>
+{% endblock %}
+{% block content %}
+<div class="card mt-3">
+    <div class="card-body">
+        <p class="mb-1">Sent {{ req.created_at|date:"D d M Y, H:i" }} · <a href="{% url 'members:contact_detail' req.contact_id %}">open the contact</a> · status <strong>{{ req.get_status_display }}</strong></p>
+        {% if req.note %}<div class="alert alert-info">Note from the member: {{ req.note }}</div>{% endif %}
+        <p class="text-muted small">Approved changes are written to the record together; if one cannot be written, none are. Declining needs a reason: the member sees it in the app. Photos: face the camera, no hat or sunglasses, no filters.</p>
+        <form method="post">{% csrf_token %}
+        <table class="table align-middle">
+            <thead class="bg-light bg-opacity-50"><tr><th>Field</th><th>Before</th><th>After</th><th>Decision</th></tr></thead>
+            <tbody>
+            {% for row in rows %}
+            <tr>
+                <td>{{ row.label }}{% if row.stale %}<div class="text-warning small">The record changed since this was sent.</div>{% endif %}</td>
+                <td class="text-muted">{% if row.field == 'photo' %}{% if row.before %}<img src="{% url 'profiles:contact_photo' req.contact_id %}" alt="Current photo" style="width:96px;height:96px;object-fit:cover;border-radius:12px">{% else %}Initials only{% endif %}{% else %}{{ row.before_text }}{% endif %}</td>
+                <td>{% if row.field == 'photo' %}{% if req.photo %}<img src="{% url 'profiles:request_photo' req.pk %}" alt="New photo" style="width:160px;height:160px;object-fit:cover;border-radius:12px">{% else %}—{% endif %}{% else %}<strong>{{ row.after_text }}</strong>{% endif %}</td>
+                <td>
+                    {% if row.status == 'pending' %}
+                    <div class="d-flex flex-column gap-1">
+                        <label><input type="radio" name="action_{{ row.field }}" value="approve"> Approve</label>
+                        <label><input type="radio" name="action_{{ row.field }}" value="decline"> Decline</label>
+                        <input type="text" class="form-control form-control-sm" name="reason_{{ row.field }}" maxlength="300" placeholder="Reason, if declined">
+                    </div>
+                    {% else %}
+                    {{ row.status|capfirst }}{% if row.reason %} · {{ row.reason }}{% endif %}
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% if req.status == 'pending' %}<button class="btn btn-primary">Save decisions</button>{% endif %}
+        </form>
+    </div>
+</div>
+{% endblock %}

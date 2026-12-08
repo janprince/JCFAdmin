@@ -31,9 +31,9 @@ class LiveSession(models.Model):
         AVAILABLE = 'available', 'Available'
 
     class AccessTier(models.TextChoices):
-        # Two tiers; the old MEMBERS value migrated to STUDENTS.
         PUBLIC = 'public', 'Public'
-        STUDENTS = 'students', 'Signed-in students only'
+        MEMBERS = 'members', 'Members & students'
+        STUDENTS = 'students', 'Private (students only)'
 
     activity = models.OneToOneField(
         'activities.Activity', on_delete=models.CASCADE,
@@ -71,6 +71,23 @@ class LiveSession(models.Model):
     replay_status = models.CharField(
         max_length=12, choices=ReplayStatus.choices, default=ReplayStatus.NONE)
     replay_available_until = models.DateTimeField(null=True, blank=True)
+    replay_published = models.BooleanField(
+        default=True,
+        help_text='Untick to keep a ready replay out of the app (and the '
+                  'replay library) until staff have checked it.')
+    replay_chapters = models.JSONField(
+        default=list, blank=True,
+        help_text='Chapters of the replay: [{"at": seconds, "title": "…"}], '
+                  'in order.')
+
+    # --- giving (S-03) ---
+    giving_enabled = models.BooleanField(
+        default=True, help_text='Show Give on the player during the stream.')
+    cause = models.ForeignKey(
+        'causes.Cause', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='live_sessions',
+        help_text='What gifts during this stream support. Blank = general '
+                  'giving.')
 
     # --- chat ---
     chat_enabled = models.BooleanField(default=True)
@@ -110,7 +127,8 @@ class LiveSession(models.Model):
             return 'scheduled'
         if now < self.ends_at:
             return 'live' if self.playback_url else 'unavailable'
-        if self.replay_status == self.ReplayStatus.AVAILABLE and self.replay_url:
+        if (self.replay_status == self.ReplayStatus.AVAILABLE
+                and self.replay_url and self.replay_published):
             if (self.replay_available_until is None
                     or self.replay_available_until > now):
                 return 'replay_available'
@@ -130,10 +148,33 @@ class LiveSession(models.Model):
     def allows(self, contact):
         if self.access_tier == self.AccessTier.PUBLIC:
             return True
-        # Either flag means an approved contact; `is_member` is a CRM
-        # marker, not an app tier. See mobile_api/tiers.py.
-        return bool(contact is not None and contact.is_active
-                    and (contact.is_student or contact.is_member))
+        # Three tiers — see mobile_api/tiers.py. Inlined rather than
+        # imported so this app does not depend on mobile_api.
+        if contact is None or not contact.is_active:
+            return False
+        if self.access_tier == self.AccessTier.STUDENTS:
+            return bool(contact.is_student)
+        return bool(contact.is_member or contact.is_student)
+
+    def chapters(self):
+        """The replay's chapters, cleaned: integer seconds, a title, in
+        order, never beyond the replay's length."""
+        rows = []
+        for row in self.replay_chapters or []:
+            if not isinstance(row, dict):
+                continue
+            try:
+                at = int(row.get('at'))
+            except (TypeError, ValueError):
+                continue
+            title = str(row.get('title') or '').strip()[:120]
+            if at < 0 or not title:
+                continue
+            if self.replay_duration_seconds and at >= self.replay_duration_seconds:
+                continue
+            rows.append({'at_seconds': at, 'title': title})
+        rows.sort(key=lambda r: r['at_seconds'])
+        return rows
 
     def live_viewer_count(self, now=None):
         now = now or timezone.now()
@@ -261,4 +302,25 @@ class LiveSave(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=['session', 'contact'], name='uniq_live_save'),
+        ]
+
+
+class LiveReplayProgress(models.Model):
+    """Where a member stopped in a replay, so the library and the replay
+    page can offer "Resume" on any of their devices."""
+
+    session = models.ForeignKey(
+        LiveSession, on_delete=models.CASCADE, related_name='replay_progress')
+    contact = models.ForeignKey(
+        'members.Contact', on_delete=models.CASCADE,
+        related_name='live_replay_progress')
+    position_seconds = models.PositiveIntegerField(default=0)
+    completed = models.BooleanField(default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['session', 'contact'],
+                name='uniq_live_replay_progress'),
         ]

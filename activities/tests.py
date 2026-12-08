@@ -34,7 +34,7 @@ class ActivitiesApiTests(APITestCase):
         res = self.client.post(reverse('activities:activity_create'), {
             'title': 'Morning Practice',
             'description': 'Start your day with stillness.',
-            'kind': 'practice',
+            'kind': 'practice', 'activity_format': 'in_person',
             'starts_at': starts.strftime('%Y-%m-%dT%H:%M'),
             'duration_minutes': 45, 'venue': '',
             'audience': 'public', 'is_active': 'on',
@@ -45,13 +45,9 @@ class ActivitiesApiTests(APITestCase):
         titles = [i['title'] for i in feed.data['results']]
         self.assertIn('Morning Practice', titles)
 
-    def test_feed_lists_activities_only(self):
-        """Programmes left the browse feed when it gained keyset paging.
-
-        A programme is a multi-week course, not a dated card with a seat
-        and a format, and merging two tables cannot be paged by a cursor.
-        Programmes keep their own screen; reminders on them still work.
-        """
+    def test_feed_lists_activities_and_programmes(self):
+        """Published programmes appear in the feed as programme entries
+        beside activities, soonest first (D-236)."""
         Activity.objects.create(
             title='Community Circle Live', kind='live',
             starts_at=timezone.now() + timedelta(days=3))
@@ -60,30 +56,35 @@ class ActivitiesApiTests(APITestCase):
             starts_on=timezone.localdate() + timedelta(days=1))
         res = self.client.get(FEED)
         titles = [i['title'] for i in res.data['results']]
-        self.assertEqual(titles, ['Community Circle Live'])
+        self.assertEqual(titles, ['Open Day', 'Community Circle Live'])
+        kinds = {i['title']: i['destination']['type']
+                 for i in res.data['results']}
+        self.assertEqual(kinds['Open Day'], 'programme')
 
-    def test_a_guest_is_not_shown_gated_items_at_all(self):
-        """With one gated tier, a guest is not told it exists.
+    def test_each_tier_is_shown_only_what_it_may_open(self):
+        """Nobody is advertised a tier above their own.
 
-        The old feed showed a guest the tier above them locked, as a
-        reason to sign in. That teaser went with the member tier: there
-        is now one gated tier, and advertising it would expose sittings
-        that were students-only.
+        A guest sees public sittings only; a member sees public and
+        members; private stays with students. The feed never lists
+        something the caller would be refused at the door.
         """
-        Activity.objects.create(
-            title='Public Sitting', audience='public',
-            starts_at=timezone.now() + timedelta(days=1))
-        Activity.objects.create(
-            title='Gated Sitting', audience='students',
-            starts_at=timezone.now() + timedelta(days=1))
-        res = self.client.get(FEED)
-        titles = [i['title'] for i in res.data['results']]
-        self.assertEqual(titles, ['Public Sitting'])
+        for title, audience in (('Public Sitting', 'public'),
+                                ('Members Sitting', 'members'),
+                                ('Private Sitting', 'students')):
+            Activity.objects.create(
+                title=title, audience=audience,
+                starts_at=timezone.now() + timedelta(days=1))
 
-        signed_in = self.client.get(FEED, **self._auth())
+        guest = [i['title'] for i in self.client.get(FEED).data['results']]
+        self.assertEqual(guest, ['Public Sitting'])
+
+        member = self.client.get(FEED, **self._auth())
+        titles = [i['title'] for i in member.data['results']]
+        self.assertIn('Members Sitting', titles)
+        self.assertNotIn('Private Sitting', titles)
         access = {i['title']: i['access']['allowed']
-                  for i in signed_in.data['results']}
-        self.assertTrue(access['Gated Sitting'])
+                  for i in member.data['results']}
+        self.assertTrue(access['Members Sitting'])
 
     def test_starting_soon_flag(self):
         Activity.objects.create(

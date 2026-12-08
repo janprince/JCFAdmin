@@ -38,7 +38,7 @@
                             <tr>
                                 <td><a href="{% url 'programs:program_detail' p.pk %}"><strong>{{ p.title }} ({{ p.year }})</strong></a>
                                     <div class="text-muted small">{{ p.venue|default:"" }}</div></td>
-                                <td>{{ p.get_audience_display }}</td>
+                                <td>{{ p.get_audience_display }}<div class="text-muted small">{{ p.get_program_type_display }}{% if p.is_online %} · Online{% endif %}</div></td>
                                 <td>{% if p.starts_on %}{{ p.starts_on|date:"j M" }} – {{ p.ends_on|date:"j M Y" }}{% else %}—{% endif %}</td>
                                 <td>{{ p.registration_count }}{% if p.capacity %} / {{ p.capacity }}{% endif %}</td>
                                 <td>{% if p.requires_payment %}{{ p.currency }}{% else %}Free{% endif %}</td>

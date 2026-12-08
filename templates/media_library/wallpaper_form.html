@@ -1,0 +1,56 @@
+{% extends "layouts/dashboard.html" %}
+
+{% block title %}{% if object %}Edit{% else %}New{% endif %} Wallpaper | JCF Management{% endblock %}
+{% block page_title %}{% if object %}Edit Wallpaper{% else %}New Wallpaper{% endif %}{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'dashboard:analytics' %}">Dashboard</a></li>
+<li class="breadcrumb-item"><a href="{% url 'media_library:wallpaper_list' %}">Wallpapers</a></li>
+<li class="breadcrumb-item active">{% if object %}Edit{% else %}New{% endif %}</li>
+{% endblock %}
+
+{% block content %}
+<div class="row mt-3">
+    <div class="col-xl-8">
+        <div class="card">
+            <div class="card-body">
+                <form method="post" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors.0 }}</div>{% endif %}
+                    <div class="row">
+                        <div class="col-md-8 mb-3">
+                            <label class="form-label">Title <span class="text-danger">*</span></label>
+                            {{ form.title }}{{ form.title.errors }}
+                        </div>
+                        <div class="col-md-4 mb-3"><label class="form-label">Category</label>{{ form.category }}</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Phone image <span class="text-danger">*</span></label>{{ form.image_phone }}{{ form.image_phone.errors }}
+                        <div class="form-text">{{ form.image_phone.help_text }}{% if object.phone_width %} Current: {{ object.phone_width }} × {{ object.phone_height }}.{% endif %}</div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Tablet image</label>{{ form.image_tablet }}{{ form.image_tablet.errors }}
+                            <div class="form-text">{{ form.image_tablet.help_text }}{% if object.tablet_width %} Current: {{ object.tablet_width }} × {{ object.tablet_height }}.{% endif %}</div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Desktop image</label>{{ form.image_desktop }}{{ form.image_desktop.errors }}
+                            <div class="form-text">{{ form.image_desktop.help_text }}{% if object.desktop_width %} Current: {{ object.desktop_width }} × {{ object.desktop_height }}.{% endif %}</div>
+                        </div>
+                    </div>
+                    <div class="row align-items-end">
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Audience</label>{{ form.audience }}
+                            <div class="form-text">Members wallpapers are hidden from guests.</div>
+                        </div>
+                        <div class="col-md-4 mb-3"><label class="form-label">Order</label>{{ form.order }}</div>
+                        <div class="col-md-4 mb-3"><div class="form-check">{{ form.is_published }}<label class="form-check-label">Published (in the app)</label></div></div>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Save</button>
+                    <a href="{% url 'media_library:wallpaper_list' %}" class="btn btn-outline-secondary">Cancel</a>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

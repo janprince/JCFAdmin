@@ -20,9 +20,9 @@ The rules this module is built around:
   router.
 """
 import base64
-from datetime import datetime, timedelta
+from datetime import datetime
 
-from django.db.models import Count, Q
+from django.db.models import Count, F, Q
 from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -32,6 +32,7 @@ from teachings.models import Teaching, TeachingProgress, TeachingSeries
 
 from . import tiers
 from .authentication import IsSignedIn, MobileTokenAuthentication
+from .streaks import current_streak
 
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 200
@@ -40,6 +41,18 @@ RECOMMENDATION_LIMIT = 8
 # A lesson counts as finished at this much watched, matching the player's
 # own completion rule.
 COMPLETION_THRESHOLD = 90
+
+IN_PROGRESS_LIMIT = 50
+HISTORY_DEFAULT_LIMIT = 30
+HISTORY_MAX_LIMIT = 100
+
+
+def history_visible(qs):
+    """Progress rows that still belong in the member's history: never
+    hidden, or opened again since they were (D-127)."""
+    return qs.filter(
+        Q(history_hidden_at__isnull=True)
+        | Q(last_viewed_at__gt=F('history_hidden_at')))
 
 
 # --------------------------------------------------------------------------
@@ -81,7 +94,7 @@ def _limit_from(params):
 def _may_open(teaching, contact):
     if not teaching.is_premium:
         return True
-    return tiers.is_approved(contact)
+    return tiers.can_open_private(contact)
 
 
 def _enrolment_for(series, enrolments):
@@ -138,6 +151,7 @@ def _prerequisite_json(teaching, completed_ids):
             'required': False,
             'satisfied': True,
             'prerequisite_lesson_id': None,
+            'prerequisite_lesson_slug': None,
             'prerequisite_title': '',
             'reason': '',
         }
@@ -146,6 +160,8 @@ def _prerequisite_json(teaching, completed_ids):
         'required': True,
         'satisfied': satisfied,
         'prerequisite_lesson_id': required.id,
+        # The lesson screen is addressed by slug, as teachings/<slug>/ is.
+        'prerequisite_lesson_slug': required.slug,
         'prerequisite_title': required.topic,
         'reason': '' if satisfied else 'incomplete_prerequisite',
     }
@@ -154,9 +170,9 @@ def _prerequisite_json(teaching, completed_ids):
 def _download_json(teaching, access_allowed):
     """Download state as the server understands it.
 
-    The app has no download manager yet, so every lesson reports
-    `not_downloaded` or `unavailable`. The shape is the final one, so the
-    field does not have to change when the manager lands.
+    The server does not know what a phone holds, so every lesson reports
+    `not_downloaded` or `unavailable`; the app overlays its own state.
+    What may be downloaded, and from where, is downloads_api's.
     """
     if not teaching.downloadable or not access_allowed:
         state = 'unavailable'
@@ -167,15 +183,22 @@ def _download_json(teaching, access_allowed):
         'state': state,
         'progress_percentage': 0,
         'downloaded_bytes': None,
-        'total_bytes': None,
+        # The standard file's size; the app tracks real download state
+        # locally (downloads_api).
+        'total_bytes': teaching.media_size_bytes,
         'expires_at': None,
         'failure_code': '',
     }
 
 
 def _destination(teaching):
-    """A stable identifier; the app owns the route."""
-    return {'type': teaching.lesson_type, 'lesson_id': teaching.id}
+    """A stable identifier; the app owns the route.
+
+    `slug` travels with the id because the lesson screen, like
+    teachings/<slug>/, is addressed by slug — an id alone cannot open it.
+    """
+    return {'type': teaching.lesson_type, 'lesson_id': teaching.id,
+            'slug': teaching.slug}
 
 
 def lesson_json(teaching, contact, progress_by_id, completed_ids,
@@ -194,6 +217,10 @@ def lesson_json(teaching, contact, progress_by_id, completed_ids,
         'module_title': module.title if module else '',
         'title': teaching.topic,
         'type': teaching.lesson_type,
+        # video | audio | written: what the player opens, which `type`
+        # (the lesson type) does not say for an audio file on a video
+        # lesson.
+        'kind': teaching.kind,
         'image_url': teaching.thumbnail.url if teaching.thumbnail else '',
         'course_category': series.category if series else 'other',
         'duration_seconds': teaching.duration_seconds,
@@ -264,6 +291,8 @@ class ContinueLearningView(APIView):
                 'has_more': lesson_cursor is not None,
             },
             'recommendations': self._recommendations(contact, enrolments),
+            'in_progress': self._in_progress(
+                contact, progress_by_id, completed_ids, enrolments),
             'server_time': now.isoformat(),
             'fetched_at': now.isoformat(),
         })
@@ -351,6 +380,44 @@ class ContinueLearningView(APIView):
             return payload
         return None
 
+    # --- in progress ----------------------------------------------------
+
+    def _in_progress(self, contact, progress_by_id, completed_ids,
+                     enrolments):
+        """Everything started and not finished, most recent first —
+        Continue watching / listening (design 5.24). Any teaching, in a
+        course or not. A row the member removed (history hidden) stays
+        out until it is opened again; its progress is kept."""
+        rows = (history_visible(
+                    TeachingProgress.objects.filter(contact=contact))
+                .filter(completed=False)
+                .filter(Q(percent__gt=0) | Q(position_seconds__gt=0))
+                .filter(teaching__status=Teaching.Status.PUBLISHED)
+                .select_related('teaching', 'teaching__series',
+                                'teaching__module', 'teaching__prerequisite')
+                .order_by('-last_viewed_at')[:IN_PROGRESS_LIMIT])
+        results = []
+        for row in rows:
+            teaching = row.teaching
+            if teaching.id in completed_ids:
+                continue
+            enrolment = (_enrolment_for(teaching.series, enrolments)
+                         if teaching.series else None)
+            payload = lesson_json(
+                teaching, contact, progress_by_id, completed_ids, enrolment)
+            if not payload['access']['allowed']:
+                continue
+            duration = teaching.duration_seconds or 0
+            position = row.position_seconds or round(
+                duration * _clamp_percent(row.percent) / 100)
+            payload.update({
+                'remaining_seconds': (
+                    max(duration - position, 0) or None) if duration else None,
+                'last_accessed_at': row.last_viewed_at.isoformat(),
+            })
+            results.append(payload)
+        return results
+
     # --- summary --------------------------------------------------------
 
     def _summary(self, contact, progress_rows, completed_ids, now):
@@ -388,22 +455,13 @@ class ContinueLearningView(APIView):
         Computed here so every client agrees, and in the server's
         timezone so a member does not lose a streak by travelling. A
         streak that has already lapsed reads as zero rather than being
-        quietly carried forward.
+        quietly carried forward. The rule is the app-wide one (D-08),
+        shared with the practice streak in ``streaks``.
         """
-        if not progress_rows:
-            return 0
         tz = timezone.get_current_timezone()
         days = {row.last_viewed_at.astimezone(tz).date()
                 for row in progress_rows}
-        today = now.astimezone(tz).date()
-        if today not in days and (today - timedelta(days=1)) not in days:
-            return 0
-        cursor = today if today in days else today - timedelta(days=1)
-        streak = 0
-        while cursor in days:
-            streak += 1
-            cursor -= timedelta(days=1)
-        return streak
+        return current_streak(days, now.astimezone(tz).date())
 
     # --- active courses -------------------------------------------------
 
@@ -510,7 +568,9 @@ class ContinueLearningView(APIView):
             },
             'last_accessed_at': (
                 last_accessed.isoformat() if last_accessed else None),
-            'destination': {'type': 'course', 'course_id': series.id},
+            # The course page is addressed by slug (series/<slug>/).
+            'destination': {'type': 'course', 'course_id': series.id,
+                            'slug': series.slug},
         }
 
     # --- up next --------------------------------------------------------
@@ -587,7 +647,8 @@ class ContinueLearningView(APIView):
             'lesson_count': series.lesson_count,
             'access_level': 'general',
             'recommendation_reason': series.recommendation_reason,
-            'destination': {'type': 'course', 'course_id': series.id},
+            'destination': {'type': 'course', 'course_id': series.id,
+                            'slug': series.slug},
         } for series in qs]
 
 
@@ -626,18 +687,24 @@ class LessonProgressView(APIView):
 
         row, _ = TeachingProgress.objects.get_or_create(
             contact=contact, teaching=teaching)
-        # Never move a member backwards because a stale client reported an
-        # older position — a second device, or a queued offline write.
+        # Never move a member's progress backwards because a stale client
+        # reported less — a second device, or a queued offline write.
         if percent > row.percent:
             row.percent = percent
-        if position is not None and (
-                row.position_seconds is None
-                or position > row.position_seconds):
+        # The position is where to resume, not how far they got: it
+        # follows the player, backwards too, so going back to re-listen
+        # to a passage resumes there (D-133). `percent` above keeps the
+        # high-water mark.
+        if position is not None:
             row.position_seconds = position
         if row.percent >= COMPLETION_THRESHOLD:
             row.completed = True
             row.percent = 100
         row.save()
+        if row.completed:
+            # A finished lesson may complete a level or open the next.
+            from .journey import sync_after_activity
+            sync_after_activity(request.member, teaching)
 
         return Response({
             'lesson_id': teaching.id,
@@ -646,3 +713,92 @@ class LessonProgressView(APIView):
             'completed': row.completed,
             'server_time': timezone.now().isoformat(),
         })
+
+
+# --------------------------------------------------------------------------
+# history (design 5.23)
+# --------------------------------------------------------------------------
+
+def _history_row(row):
+    teaching = row.teaching
+    return {
+        'lesson_id': teaching.id,
+        'slug': teaching.slug,
+        'title': teaching.topic,
+        'kind': teaching.kind,
+        'type': teaching.lesson_type,
+        'image_url': teaching.thumbnail.url if teaching.thumbnail else '',
+        'course_title': teaching.series.title if teaching.series else '',
+        'course_category': (
+            teaching.series.category if teaching.series else 'other'),
+        'duration_seconds': teaching.duration_seconds,
+        'progress_percentage': _clamp_percent(row.percent),
+        'position_seconds': row.position_seconds,
+        'completed': row.completed,
+        'last_viewed_at': row.last_viewed_at.isoformat(),
+    }
+
+
+class HistoryListView(APIView):
+    """GET /learning/history/?offset=&limit= — teachings this member
+    opened or played, most recent first (design 5.23). Private to the
+    account (D-124). Rows hidden by remove or clear are left out until
+    the teaching is opened again (D-127)."""
+
+    authentication_classes = [MobileTokenAuthentication]
+    permission_classes = [IsSignedIn]
+
+    def get(self, request):
+        params = request.query_params
+        try:
+            limit = max(1, min(int(params.get('limit', HISTORY_DEFAULT_LIMIT)),
+                               HISTORY_MAX_LIMIT))
+        except (TypeError, ValueError):
+            limit = HISTORY_DEFAULT_LIMIT
+        try:
+            offset = max(0, int(params.get('offset', 0)))
+        except (TypeError, ValueError):
+            offset = 0
+        rows = (history_visible(
+                    TeachingProgress.objects.filter(contact=request.member))
+                .filter(teaching__status=Teaching.Status.PUBLISHED)
+                .select_related('teaching', 'teaching__series')
+                .order_by('-last_viewed_at', '-id'))
+        page = list(rows[offset:offset + limit + 1])
+        has_more = len(page) > limit
+        page = page[:limit]
+        return Response({
+            'results': [_history_row(r) for r in page],
+            'next_offset': offset + limit if has_more else None,
+            'has_more': has_more,
+        })
+
+
+class HistoryItemView(APIView):
+    """DELETE /learning/history/<pk>/ — hide one teaching from history
+    (and from Continue). The progress row stays, so the course still
+    counts it (D-127)."""
+
+    authentication_classes = [MobileTokenAuthentication]
+    permission_classes = [IsSignedIn]
+
+    def delete(self, request, pk):
+        # update(), not save(): save() would bump last_viewed_at and
+        # un-hide the row in the same breath.
+        TeachingProgress.objects.filter(
+            contact=request.member, teaching_id=pk).update(
+                history_hidden_at=timezone.now())
+        return Response(status=204)
+
+
+class HistoryClearView(APIView):
+    """POST /learning/history/clear/ — hide everything in history at
+    once. Progress and completion are kept (D-127)."""
+
+    authentication_classes = [MobileTokenAuthentication]
+    permission_classes = [IsSignedIn]
+
+    def post(self, request):
+        hidden = TeachingProgress.objects.filter(
+            contact=request.member).update(history_hidden_at=timezone.now())
+        return Response({'hidden': hidden})

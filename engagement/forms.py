@@ -9,14 +9,20 @@ from .models import Announcement, DailyInspiration
 class AnnouncementForm(forms.ModelForm):
     class Meta:
         model = Announcement
-        fields = ['title', 'body', 'audience', 'image', 'is_published', 'pinned']
+        fields = ['title', 'summary', 'body', 'audience', 'centre', 'image',
+                  'is_published', 'pinned', 'pinned_until']
         widgets = {
             'title': forms.TextInput(attrs={'class': 'form-control'}),
+            'summary': forms.TextInput(attrs={'class': 'form-control', 'maxlength': 200}),
+            'centre': forms.Select(attrs={'class': 'form-select'}),
             'body': forms.Textarea(attrs={'class': 'form-control', 'rows': 4}),
             'audience': forms.Select(attrs={'class': 'form-select'}),
             'image': forms.ClearableFileInput(attrs={'class': 'form-control'}),
             'is_published': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
             'pinned': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'pinned_until': forms.DateTimeInput(
+                attrs={'class': 'form-control', 'type': 'datetime-local'},
+                format='%Y-%m-%dT%H:%M'),
         }
 
 
@@ -24,7 +30,8 @@ class NotificationComposeForm(forms.Form):
     """Compose an in-app notification for the mobile inbox."""
 
     AUDIENCE_CHOICES = [
-        ('students', 'All signed-in students'),
+        ('members', 'All members & students'),
+        ('students', 'Students only'),
         ('single', 'One person (by email or phone)'),
     ]
 
@@ -64,9 +71,10 @@ class NotificationComposeForm(forms.Form):
         audience = self.cleaned_data['audience']
         if audience == 'single':
             return [self.cleaned_data['contact']]
-        # Every approved contact, by either flag — see audience_contacts.
-        return list(Contact.objects.filter(is_active=True).filter(
-            Q(is_student=True) | Q(is_member=True)))
+        qs = Contact.objects.filter(is_active=True)
+        if audience == 'students':
+            return list(qs.filter(is_student=True))
+        return list(qs.filter(Q(is_student=True) | Q(is_member=True)))
 
 
 class DailyInspirationForm(forms.ModelForm):

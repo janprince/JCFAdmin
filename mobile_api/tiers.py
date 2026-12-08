@@ -1,60 +1,82 @@
-"""The app's two tiers: guests, and signed-in students.
+"""Who may open what.
 
-There used to be three — guest, member, student — and the rules for who
-could see and open what were re-derived in six modules, each slightly
-differently. There are two now, and the rules live here.
+Three tiers, and the rules live here because they used to be re-derived
+in six modules, each slightly differently.
 
-`Contact.is_member` is THE approval flag, because it is the only one the
-web actually produces: approving a join-centre request on the website
-sets it (website/views.py), and creating an Enrolment sets it too.
-Nothing anywhere sets `is_student` automatically — staff tick it by hand
-and the legacy import carried it in — so it is read here only as a bridge
-for contacts flagged that way before this rule existed.
+    guest     not signed in          public content
+    member    is_member              public + members content, and an account
+    student   is_student             all of that, plus private content
 
-The app's one signed-in tier is still called "student" in the interface.
-That is deliberate: the label is the product's word for the reader, and
-`is_member` is the database's word for the approval. They do not have to
-match, and the alternative was locking out everyone the website admits.
+`is_member` means JCF has a record of this person and they may sign in.
+`is_student` means they are also studying, and it is the only thing that
+opens private material. A student is expected to carry both flags — the
+website writes is_member on join-centre approval, enrolling writes it
+too, and members.0004 gave it to every is_student contact — but nothing
+in the database enforces that, so `can_open_private` checks is_student on
+its own rather than assuming the pair.
 
-THE BRIDGE IS TEMPORARY. Once the hand-flagged contacts have been
-reconciled — every is_student row given is_member — delete the second
-half of is_approved and this paragraph with it.
+These flags are entitlement, not authentication. Who may log in at all is
+a separate question that JCFAdmin owns; do not answer it from here.
 """
 
 PUBLIC = 'public'
+MEMBERS = 'members'
 STUDENTS = 'students'
 
+# Widest first, so a list index is also a rank.
+ALL_AUDIENCES = [PUBLIC, MEMBERS, STUDENTS]
 
-def is_approved(contact):
-    """Whether this contact may open gated content."""
-    if contact is None or not contact.is_active:
-        return False
-    # is_member is the flag. is_student is the bridge described above.
-    return bool(contact.is_member or contact.is_student)
+
+def is_signed_in(contact):
+    """Whether this contact has an active account.
+
+    The gate for account features — registering, donating, booking,
+    groups, saved progress — rather than for content.
+    """
+    return bool(contact is not None
+                and contact.is_active
+                and (contact.is_member or contact.is_student))
+
+
+def can_open_private(contact):
+    """Whether this contact may open private, students-only material."""
+    return bool(contact is not None
+                and contact.is_active
+                and contact.is_student)
 
 
 def attendable_audiences(contact):
     """What this caller may actually open."""
-    return [PUBLIC, STUDENTS] if is_approved(contact) else [PUBLIC]
+    if can_open_private(contact):
+        return [PUBLIC, MEMBERS, STUDENTS]
+    if is_signed_in(contact):
+        return [PUBLIC, MEMBERS]
+    return [PUBLIC]
 
 
 def visible_audiences(contact):
     """What this caller may see listed.
 
-    The same as what they may open. With three tiers a guest was shown
-    member-tier content locked, as a reason to sign in, while
-    students-only content was hidden outright. Collapsing the two gated
-    tiers into one forced a choice, and this is the strict side of it:
-    a guest is never told that gated content exists.
-
-    So a guest's feed is public content only, and the locked-teaser
-    prompt no longer appears there. `access.allowed` still carries the
-    locked state for everything else — a direct link, a stale cache, or
-    a signed-in contact whose approval has lapsed.
+    The same as what they may open: a guest is not told that gated
+    content exists. `access.allowed` still carries the locked state for a
+    direct link, or for a contact whose approval has lapsed.
     """
     return attendable_audiences(contact)
 
 
 def may_open(audience, contact):
     """Whether this caller may open a thing with this audience."""
-    return audience == PUBLIC or is_approved(contact)
+    return audience in attendable_audiences(contact)
+
+
+def has_path_to_private(contact):
+    """Whether this caller may be *shown* private material they cannot
+    open yet (design 5.1–5.4: "locked items only to readers who have a
+    path to them").
+
+    A signed-in member has one — enrolling in the student path at their
+    centre opens it — so private teachings are listed to them with a lock
+    and the path's name. A guest has no path inside the app, and, as
+    `visible_audiences` says, is not told gated content exists.
+    """
+    return can_open_private(contact) or is_signed_in(contact)

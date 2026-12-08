@@ -1,0 +1,51 @@
+<div class="border rounded p-3 mb-2{% if q.answering_now %} border-danger{% endif %}">
+    <div class="d-flex justify-content-between gap-2">
+        <div>
+            {% if q.answering_now %}<span class="badge bg-danger mb-1">Answering now</span>{% endif %}
+            <p class="mb-1 fw-semibold">{{ q.text }}</p>
+            <small class="text-muted">
+                {{ q.contact.full_name }}{% if q.is_anonymous %} <span class="badge bg-dark-subtle text-dark">Anonymous to others</span>{% endif %}
+                · {{ q.created_at|date:"d M, H:i" }}{% if q.topic %} · {{ q.get_topic_display }}{% endif %}
+                · {{ q.upvotes }} upvote{{ q.upvotes|pluralize }}
+                {% if q.status == 'hidden' %} · <strong>{{ q.get_hidden_reason_display }}</strong>{% if q.hidden_note %}: {{ q.hidden_note }}{% endif %}{% endif %}
+                {% if q.status == 'answered' %} · answered {{ q.answered_at|date:"d M, H:i" }}{% if q.answer_at_seconds is not None %} · at {{ q.answer_at_seconds }} s in the recording{% endif %}{% endif %}
+            </small>
+            {% if q.answer_text %}<p class="mt-2 mb-0 small"><strong>Written answer:</strong> {{ q.answer_text }}</p>{% endif %}
+        </div>
+        <span class="text-muted small text-nowrap">#{{ q.pk }}</span>
+    </div>
+    <div class="d-flex flex-wrap gap-2 mt-2">
+        {% if q.status == 'pending' or q.status == 'hidden' %}
+        <form method="post" action="{% url 'activities:session_question_action' activity.pk q.pk %}">{% csrf_token %}
+            <button name="action" value="approve" class="btn btn-sm btn-soft-primary">Approve</button>
+        </form>
+        {% endif %}
+        {% if q.status == 'pending' or q.status == 'approved' %}
+        <form method="post" action="{% url 'activities:session_question_action' activity.pk q.pk %}">{% csrf_token %}
+            <button name="action" value="answering_now" class="btn btn-sm btn-soft-danger">Answering now</button>
+        </form>
+        <form method="post" action="{% url 'activities:session_question_action' activity.pk q.pk %}" class="d-flex gap-1">{% csrf_token %}
+            <input type="hidden" name="action" value="hide">
+            <select name="reason" class="form-select form-select-sm" style="width:auto">
+                {% for value, label in hidden_reasons %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+            </select>
+            <input name="merged_into" class="form-control form-control-sm" style="width:6rem" placeholder="Merge #">
+            <input name="note" class="form-control form-control-sm" style="width:12rem" placeholder="Note to the asker">
+            <button class="btn btn-sm btn-soft-secondary">Hide</button>
+        </form>
+        {% endif %}
+        {% if q.status != 'hidden' %}
+        <form method="post" action="{% url 'activities:session_question_action' activity.pk q.pk %}" class="d-flex gap-1">{% csrf_token %}
+            <input type="hidden" name="action" value="answered">
+            <input name="at_seconds" class="form-control form-control-sm" style="width:6rem" placeholder="42:10" value="{{ q.answer_at_seconds|default_if_none:'' }}" title="Where the answer starts in the recording">
+            <input name="answer_text" class="form-control form-control-sm" style="width:14rem" placeholder="Written answer (optional)" value="{{ q.answer_text }}">
+            <button class="btn btn-sm btn-soft-success">{% if q.status == 'answered' %}Update answer{% else %}Mark answered{% endif %}</button>
+        </form>
+        {% endif %}
+        {% if q.status == 'answered' or q.status == 'approved' %}
+        <form method="post" action="{% url 'activities:session_question_action' activity.pk q.pk %}">{% csrf_token %}
+            <button name="action" value="reopen" class="btn btn-sm btn-link">Back to review</button>
+        </form>
+        {% endif %}
+    </div>
+</div>

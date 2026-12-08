@@ -19,7 +19,7 @@ class PracticeApiTests(APITestCase):
         self.client.force_login(self.staff)
         self.member = Contact.objects.create(
             full_name='Ama Member', phone='+233200000001',
-            email='ama@example.com', is_active=True, is_member=True)
+            email='ama@example.com', is_active=True, is_member=True, is_student=True)
 
     def _auth(self):
         token = MobileToken.issue(self.member)
@@ -29,7 +29,7 @@ class PracticeApiTests(APITestCase):
         res = self.client.post(reverse('practices:practice_create'), {
             'title': 'Balanced-State Practice',
             'description': 'Center your mind.',
-            'category': 'general', 'minutes': 20,
+            'category': 'meditation', 'minutes': 20,
             'audience': 'students', 'order': 0, 'is_active': 'on',
             'audio_url': 'https://cdn.example.com/balanced.mp3',
         })
@@ -68,7 +68,8 @@ class PracticeApiTests(APITestCase):
         self.assertTrue(summary.data['done_today'])
         self.assertEqual(len(summary.data['week']), 7)
         self.assertGreaterEqual(summary.data['week_days_done'], 1)
-        self.assertEqual(summary.data['weekly_goal'], 7)
+        # D-164: member-set, 5 days until they choose.
+        self.assertEqual(summary.data['weekly_goal'], 5)
         # Log minutes default to the practice's duration.
         self.assertEqual(PracticeLog.objects.filter(
             date=today).first().minutes, 10)
@@ -76,3 +77,35 @@ class PracticeApiTests(APITestCase):
     def test_summary_requires_membership(self):
         res = self.client.get('/api/mobile/v1/practice/summary/')
         self.assertEqual(res.status_code, 401)
+
+    # --- design 4.9: library badges and artwork --------------------------
+
+    def test_practice_json_carries_audience_free_flag_and_image(self):
+        Practice.objects.create(
+            title='Morning Stillness', audience='public',
+            image='practices/images/stillness.jpg')
+        Practice.objects.create(title='Body Scan', audience='members')
+        Practice.objects.create(title='Level 2 Sitting', audience='students')
+
+        res = self.client.get('/api/mobile/v1/practices/', **self._auth())
+        rows = {p['title']: p for p in res.data['results']}
+        self.assertEqual(rows['Morning Stillness']['audience'], 'public')
+        self.assertTrue(rows['Morning Stillness']['is_free'])
+        self.assertTrue(rows['Morning Stillness']['image_url'].endswith(
+            'practices/images/stillness.jpg'))
+        self.assertEqual(rows['Body Scan']['audience'], 'members')
+        self.assertFalse(rows['Body Scan']['is_free'])
+        self.assertEqual(rows['Body Scan']['image_url'], '')
+        self.assertEqual(rows['Level 2 Sitting']['audience'], 'students')
+        self.assertFalse(rows['Level 2 Sitting']['is_free'])
+
+        summary = self.client.get(
+            '/api/mobile/v1/practice/summary/', **self._auth())
+        for key in ('audience', 'is_free', 'image_url'):
+            self.assertIn(key, summary.data['todays_practice'])
+            self.assertIn(key, summary.data['practices'][0])
+
+    def test_dashboard_form_offers_the_image_field(self):
+        res = self.client.get(reverse('practices:practice_create'))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, 'name="image"')

@@ -1,0 +1,43 @@
+{% extends "layouts/dashboard.html" %}
+{% block title %}Refunds due | JCF Management{% endblock %}
+{% block page_title %}Shop refunds due{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'dashboard:analytics' %}">Dashboard</a></li>
+<li class="breadcrumb-item active">Refunds due</li>
+{% endblock %}
+{% block content %}
+{% include "shop/_nav.html" with nav='refunds' %}
+<div class="card mt-3">
+    <div class="card-body">
+        <p class="text-muted">Money owed back: sold out after payment (full refund, D-75), cancelled before packing, approved returns (D-76) and second payments for the same order. Nothing is refunded automatically: issue the refund in the Paystack dashboard to the original payment method, then record it here.</p>
+        <table class="table table-hover">
+            <thead class="bg-light bg-opacity-50"><tr><th>Order</th><th>Customer</th><th>Reason</th><th>Amount</th><th></th></tr></thead>
+            <tbody>
+            {% for o in orders %}
+            <tr>
+                <td><a href="{% url 'shop:order_detail' o.pk %}">{{ o.reference }}</a></td>
+                <td>{{ o.name }} · {{ o.phone }}</td>
+                <td>{{ o.refund_reason }}{% if o.refund_note %} · {{ o.refund_note }}{% endif %}</td>
+                <td>{{ o.currency }} {{ o.amount_paid|default:o.total|floatformat:2 }}</td>
+                <td class="text-end">
+                    <form method="post" action="{% url 'shop:order_status' o.pk %}">{% csrf_token %}<input type="hidden" name="status" value="refunded"><button class="btn btn-sm btn-success">Mark refunded</button></form>
+                </td>
+            </tr>
+            {% endfor %}
+            {% for p in duplicates %}
+            <tr>
+                <td><a href="{% url 'shop:order_detail' p.order.pk %}">{{ p.order.reference }}</a></td>
+                <td>{{ p.order.name }} · {{ p.order.phone }}</td>
+                <td>Paid twice ({{ p.reference }})</td>
+                <td>{{ p.order.currency }} {{ p.amount|floatformat:2 }}</td>
+                <td class="text-end">
+                    <form method="post" action="{% url 'shop:duplicate_refunded' p.pk %}">{% csrf_token %}<button class="btn btn-sm btn-success">Mark refunded</button></form>
+                </td>
+            </tr>
+            {% endfor %}
+            {% if not orders and not duplicates %}<tr><td colspan="5" class="text-center text-muted py-3">Nothing owed.</td></tr>{% endif %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

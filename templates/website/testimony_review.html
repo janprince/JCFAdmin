@@ -1,0 +1,69 @@
+{% extends "layouts/dashboard.html" %}
+
+{% block title %}{{ t.title }} | Testimony moderation{% endblock %}
+{% block page_title %}{{ t.title }}{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'website:testimony_queue' %}">Testimony moderation</a></li>
+<li class="breadcrumb-item active">Review</li>
+{% endblock %}
+
+{% block content %}
+<div class="row mt-3">
+    <div class="col-xl-7">
+        <div class="card">
+            <div class="card-header"><h5 class="card-title mb-0">What they wrote</h5></div>
+            <div class="card-body">
+                <p style="white-space: pre-wrap">{{ t.quote }}</p>
+                {% if t.suggested_quote %}<hr><h6>Your suggestion (waiting for the writer)</h6><p style="white-space: pre-wrap">{{ t.suggested_quote }}</p>{% endif %}
+                {% if t.writer_kept_original %}<div class="alert alert-info mb-0">The writer chose to keep their own version. Publish it as written, or decline.</div>{% endif %}
+            </div>
+        </div>
+        {% if t.status != 'withdrawn' and t.status != 'declined' %}
+        <div class="card">
+            <div class="card-header"><h5 class="card-title mb-0">Suggest a shorter version</h5></div>
+            <div class="card-body">
+                <form method="post">
+                    {% csrf_token %}<input type="hidden" name="action" value="suggest">
+                    <textarea name="suggested" rows="6" maxlength="2000" class="form-control mb-2">{{ t.suggested_quote|default:t.quote }}</textarea>
+                    <input type="text" name="note" maxlength="500" class="form-control mb-2" placeholder="A kind note to the writer" value="{{ t.editor_note }}">
+                    <button class="btn btn-soft-primary">Send to the writer</button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+    <div class="col-xl-5">
+        <div class="card"><div class="card-body">
+            <ul class="list-unstyled mb-3">
+                <li><strong>Status:</strong> {{ t.get_status_display }}</li>
+                <li><strong>Writer:</strong> {% if t.contact %}<a href="{% url 'members:contact_detail' t.contact.pk %}">{{ t.contact.full_name }}</a>{% else %}—{% endif %}</li>
+                <li><strong>Shown as:</strong> {{ t.name }} ({{ t.get_name_display_display }})</li>
+                <li><strong>Centre:</strong> {{ t.centre.name|default:"—" }}</li>
+                <li><strong>Theme:</strong> {{ t.get_theme_display }}</li>
+                <li><strong>Website &amp; print:</strong> {% if t.website_consent %}Agreed{% else %}Not agreed — app only{% endif %}</li>
+                <li><strong>Consent given:</strong> {{ t.consented_at|date:"j M Y H:i"|default:"—" }}</li>
+                {% if t.decline_reason %}<li><strong>Reason given:</strong> {{ t.decline_reason }}</li>{% endif %}
+            </ul>
+            {% if t.status != 'withdrawn' and t.status != 'declined' %}
+            {% if t.status != 'changes_suggested' %}
+            <form method="post" class="mb-3">
+                {% csrf_token %}<input type="hidden" name="action" value="publish">
+                <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="health_note" id="hn" {% if t.health_note %}checked{% endif %}>
+                    <label class="form-check-label" for="hn">Add "a personal experience, not medical advice" (D-62)</label></div>
+                <button class="btn btn-success">{% if t.status == 'published' %}Update{% else %}Publish as written{% endif %}</button>
+            </form>
+            {% endif %}
+            {% if t.status == 'published' %}
+            <form method="post" class="mb-3">{% csrf_token %}<input type="hidden" name="action" value="unpublish"><button class="btn btn-outline-secondary">Take down</button></form>
+            {% endif %}
+            <form method="post">
+                {% csrf_token %}<input type="hidden" name="action" value="decline">
+                <input type="text" name="reason" maxlength="500" class="form-control mb-2" placeholder="Reason, shown to the writer (optional)">
+                <button class="btn btn-outline-danger">Decline</button>
+            </form>
+            {% endif %}
+        </div></div>
+    </div>
+</div>
+{% endblock %}

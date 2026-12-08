@@ -25,7 +25,7 @@ class Base(TestCase):
 
     def setUp(self):
         self.url = reverse('mobile_api:learning_continue')
-        self.member = make_contact('+233900000001', is_member=True)
+        self.member = make_contact('+233900000001', is_member=True, is_student=True)
         self.now = timezone.now()
 
     def enrol(self, series, **kwargs):
@@ -166,6 +166,24 @@ class ResumeItemTests(Base):
         destination = self.get().json()['resume_item']['destination']
         self.assertEqual(destination['type'], 'audio')
         self.assertEqual(destination['lesson_id'], lesson.id)
+        # The lesson screen fetches teachings/<slug>/, so the slug must
+        # travel with the id or the app has nothing it can open.
+        self.assertEqual(destination['slug'], lesson.slug)
+
+
+class PrerequisiteSlugTests(Base):
+    def test_a_prerequisite_names_the_lesson_by_slug(self):
+        course = self.series()
+        first = self.lesson(course, order=0)
+        second = self.lesson(course, order=1)
+        second.prerequisite = first
+        second.save()
+        self.progress(second, percent=0)
+        lessons = self.get().json()['up_next_lessons']['results']
+        row = next(l for l in lessons if l['lesson_id'] == second.id)
+        self.assertEqual(row['prerequisite']['prerequisite_lesson_id'], first.id)
+        self.assertEqual(row['prerequisite']['prerequisite_lesson_slug'],
+                         first.slug)
 
 
 class SummaryTests(Base):
@@ -471,7 +489,14 @@ class ProgressWriteTests(Base):
         self.post(lesson, percent=60, position_seconds=300)
         body = self.post(lesson, percent=10, position_seconds=20).json()
         self.assertEqual(body['progress_percentage'], 60)
-        self.assertEqual(body['position_seconds'], 300)
+
+    def test_the_resume_position_follows_the_player(self):
+        # D-133: the position is where to resume, so going back to replay
+        # a passage moves it back; the percentage keeps its high-water mark.
+        lesson = self.lesson(self.series())
+        self.post(lesson, percent=60, position_seconds=300)
+        body = self.post(lesson, percent=10, position_seconds=20).json()
+        self.assertEqual(body['position_seconds'], 20)
 
     def test_reaching_the_threshold_completes_the_lesson(self):
         lesson = self.lesson(self.series())

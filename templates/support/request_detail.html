@@ -1,0 +1,52 @@
+{% extends "layouts/dashboard.html" %}
+{% block title %}{{ kind_label }} | JCF Management{% endblock %}
+{% block page_title %}{{ kind_label }} · {{ row.contact.full_name }}{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'dashboard:analytics' %}">Dashboard</a></li>
+<li class="breadcrumb-item"><a href="{% url 'support:request_list' %}?tab={{ kind }}">Data requests</a></li>
+<li class="breadcrumb-item active">{{ row.contact.full_name }}</li>
+{% endblock %}
+{% block content %}
+<div class="row mt-3">
+    <div class="col-lg-7">
+        <div class="card">
+            <div class="card-body">
+                <p class="mb-1">Asked {{ row.created_at|date:"D d M Y, H:i" }} · <a href="{% url 'members:contact_detail' row.contact_id %}">open the contact</a> · status <strong>{{ row.get_status_display }}</strong></p>
+                <p class="mb-3">Due by {{ row.due_by|date:"D d M Y" }}{% if row.is_overdue %} <span class="badge bg-danger">Overdue</span>{% endif %}{% if row.completed_at %} · completed {{ row.completed_at|date:"d M Y" }}{% endif %}{% if row.handled_by %} · handled by {{ row.handled_by }}{% endif %}</p>
+                {% if is_deletion %}
+                    {% if row.reason %}<div class="alert alert-info">Reason given: {{ row.reason }}</div>{% endif %}
+                    <div class="alert alert-warning small mb-0">
+                        <strong>What "Completed" does:</strong> signs the member out of the app on every device, stops push notifications and removes their profile photo. It does <strong>not</strong> delete the contact, gifts or orders: financial records are kept as the law requires (D-88).
+                        After completing, archive or anonymise the CRM record by hand on <a href="{% url 'members:contact_detail' row.contact_id %}">the contact page</a>, per policy.
+                    </div>
+                {% else %}
+                    <div class="alert alert-info small mb-0">Email the member a summary of the data JCF holds about them (D-89), then mark this completed. The member is told in the app.</div>
+                {% endif %}
+                {% if row.staff_note %}<p class="mt-3 mb-0"><strong>Office note:</strong> {{ row.staff_note }}</p>{% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        {% if row.is_open %}
+        <div class="card">
+            <div class="card-header"><h5 class="card-title mb-0">Update</h5></div>
+            <div class="card-body">
+                <form method="post">{% csrf_token %}
+                    <div class="mb-3">
+                        <label class="form-label">Note</label>
+                        <textarea name="note" class="form-control" rows="3" maxlength="1000" placeholder="Required when declining: the member sees it"></textarea>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        {% if row.status == 'pending' %}<button class="btn btn-outline-primary" name="action" value="in_progress">Mark in progress</button>{% endif %}
+                        <button class="btn btn-success" name="action" value="completed"{% if is_deletion %} onclick="return confirm('Close this member\'s app account? They will be signed out everywhere and their photo removed.')"{% endif %}>Mark completed</button>
+                        <button class="btn btn-outline-danger" name="action" value="declined">Decline</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        {% else %}
+        <div class="card"><div class="card-body text-muted">This request is closed.</div></div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

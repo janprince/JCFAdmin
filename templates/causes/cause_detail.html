@@ -83,6 +83,33 @@
         </div>
         {% endif %}
 
+        <!-- Updates shown in the app (18.3) -->
+        <div class="card">
+            <div class="card-header"><h5 class="card-title mb-0">Updates in the app</h5></div>
+            <div class="card-body">
+                <p class="text-muted small mb-2">The newest published update shows on the cause page in the app as &ldquo;Latest update&rdquo;. {{ monthly_partners }} monthly partner{{ monthly_partners|pluralize }} give to this cause.</p>
+                <form method="post" action="{% url 'causes:cause_update_add' cause.pk %}" class="mb-3">
+                    {% csrf_token %}
+                    <div class="mb-2">{{ update_form.body }}</div>
+                    <div class="row g-2 align-items-center">
+                        <div class="col-md-5">{{ update_form.posted_at }}</div>
+                        <div class="col-md-3 form-check ms-2">{{ update_form.is_published }} <label class="form-check-label" for="{{ update_form.is_published.id_for_label }}">Published</label></div>
+                        <div class="col-md-3"><button class="btn btn-primary btn-sm">Post update</button></div>
+                    </div>
+                </form>
+                {% for u in updates %}
+                <div class="d-flex justify-content-between border-top py-2">
+                    <div><small class="text-muted">{{ u.posted_at|date:"d M Y" }}{% if not u.is_published %} · hidden{% endif %}</small><br>{{ u.body }}</div>
+                    <form method="post" action="{% url 'causes:cause_update_delete' cause.pk u.pk %}" onsubmit="return confirm('Remove this update?')">
+                        {% csrf_token %}<button class="btn btn-sm btn-soft-danger" title="Remove"><i class="ti ti-trash"></i></button>
+                    </form>
+                </div>
+                {% empty %}
+                <p class="text-muted mb-0">No updates yet.</p>
+                {% endfor %}
+            </div>
+        </div>
+
         <!-- Donations -->
         <div class="card">
             <div class="card-header d-flex justify-content-between align-items-center">

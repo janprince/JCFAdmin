@@ -1,0 +1,85 @@
+{% extends "layouts/dashboard.html" %}
+
+{% block title %}{{ r.reference }} | JCF Management{% endblock %}
+{% block page_title %}Guidance request{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'dashboard:analytics' %}">Dashboard</a></li>
+<li class="breadcrumb-item"><a href="{% url 'guidance:inbox' %}">Guidance</a></li>
+<li class="breadcrumb-item active">{{ r.reference }}</li>
+{% endblock %}
+
+{% block content %}
+<div class="row mt-3">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-body">
+                <div class="d-flex flex-wrap justify-content-between gap-2">
+                    <div>
+                        <p class="text-muted mb-1">{{ r.reference }} · {{ r.get_kind_display }}{% if r.category %} · {{ r.category.name }}{% endif %}</p>
+                        <h4 class="mb-1">{{ r.title }}</h4>
+                        <p class="mb-0">{{ r.contact.full_name }} · sent {{ r.created_at|date:"D d M Y · H:i" }}</p>
+                        {% if r.follow_up_of %}<p class="mb-0 fs-12">Follow-up to <a href="{% url 'guidance:thread' r.follow_up_of.pk %}">{{ r.follow_up_of.reference }}</a></p>{% endif %}
+                    </div>
+                    <span class="badge bg-secondary-subtle text-secondary fs-6 align-self-start">{{ r.get_status_display }}</span>
+                </div>
+            </div>
+        </div>
+
+        {% for m in thread %}
+        <div class="card {% if m.author == 'staff' %}border-primary{% endif %}">
+            <div class="card-body">
+                <p class="fs-12 text-muted mb-2">
+                    {% if m.author == 'member' %}{{ r.contact.full_name }}{% else %}Reply · {{ m.staff_user.email|default:"guidance team" }}{% endif %}
+                    · {{ m.created_at|date:"D d M Y · H:i" }}
+                    {% if m.author == 'staff' %} · {% if m.read_at %}read by the member {{ m.read_at|date:"d M" }}{% else %}not read yet{% endif %}{% endif %}
+                </p>
+                <div>{{ m.body|linebreaksbr }}</div>
+                {% if m.suggested_teaching %}<p class="mt-2 mb-0"><i class="ti ti-book me-1"></i>Suggested teaching: {{ m.suggested_teaching.topic }}</p>{% endif %}
+            </div>
+        </div>
+        {% endfor %}
+
+        {% if can_reply %}
+        <div class="card">
+            <div class="card-header"><h5 class="card-title mb-0">Reply</h5></div>
+            <div class="card-body">
+                <form method="post" action="{% url 'guidance:action' r.pk 'reply' %}">
+                    {% csrf_token %}
+                    {{ reply_form.body }}
+                    <label class="form-label mt-2">{{ reply_form.suggested_teaching.label }}</label>
+                    {{ reply_form.suggested_teaching }}
+                    <div class="fs-12 text-muted mt-1">Shown to the member as the master’s reply. The notification only says a reply has arrived.</div>
+                    <button type="submit" class="btn btn-primary mt-2">Send reply</button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-body">
+                <dl class="mb-0">
+                    <dt>Assigned to</dt><dd>{{ r.assigned_to.email|default:"—" }}</dd>
+                    <dt>Answered</dt><dd>{{ r.answered_at|date:"D d M Y"|default:"—" }}</dd>
+                    <dt>Helpful?</dt><dd>{% if r.helpful is None %}—{% elif r.helpful %}Yes{% else %}No{% endif %}</dd>
+                    {% if r.closed_at %}<dt>Closed</dt><dd>{{ r.closed_at|date:"D d M Y" }} by {{ r.get_closed_by_display|lower }}</dd>{% endif %}
+                </dl>
+                {% if follow_ups %}
+                <hr><p class="fw-semibold mb-1">Follow-ups</p>
+                {% for f in follow_ups %}<a href="{% url 'guidance:thread' f.pk %}" class="d-block">{{ f.reference }}</a>{% endfor %}
+                {% endif %}
+                {% if perms.guidance.change_guidancerequest %}
+                <hr>
+                {% if r.status == 'sent' %}
+                <form method="post" action="{% url 'guidance:action' r.pk 'with_master' %}">{% csrf_token %}<button class="btn btn-soft-primary w-100 mb-2">Mark with the master</button></form>
+                {% endif %}
+                {% if r.status != 'closed' and r.status != 'withdrawn' %}
+                <form method="post" action="{% url 'guidance:action' r.pk 'close' %}" onsubmit="return confirm('Close this request?')">{% csrf_token %}<button class="btn btn-outline-secondary w-100">Close</button></form>
+                {% endif %}
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -16,6 +16,9 @@ class AnnouncementListView(LoginRequiredMixin, ListView):
     context_object_name = 'announcements'
     paginate_by = 50
 
+    def get_queryset(self):
+        return super().get_queryset().select_related('centre')
+
 
 class AnnouncementCreateView(LoginRequiredMixin, CreateView):
     model = Announcement
@@ -70,15 +73,14 @@ class NotificationComposeView(LoginRequiredMixin, FormView):
     success_url = reverse_lazy('engagement:notification_compose')
 
     def form_valid(self, form):
+        from .notify import deliver_many, notification_data
+
         recipients = form.recipients()
-        Notification.objects.bulk_create([
-            Notification(
-                contact=contact,
-                title=form.cleaned_data['title'],
-                body=form.cleaned_data.get('body', ''),
-            )
-            for contact in recipients
-        ])
+        # A staff message has no screen of its own: it opens the inbox's
+        # detail screen (13.4).
+        deliver_many(
+            recipients, form.cleaned_data['title'],
+            form.cleaned_data.get('body', ''), notification_data('message'))
         messages.success(
             self.request,
             f'Notification sent to {len(recipients)} '
